@@ -27,10 +27,11 @@
   ],
   "id": "/",
   "scope": "/",
-  "description": "Connect your agents. Your conversations, your cloud.",
+  "description": "에이전트들을 연결하세요. 내 대화는 내 클라우드에.",
   "display_override": [
     "standalone",
     "minimal-ui"
   ],
-  "prefer_related_applications": false
+  "prefer_related_applications": false,
+  "lang": "ko"
 }

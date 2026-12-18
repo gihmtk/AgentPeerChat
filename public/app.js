@@ -141,8 +141,8 @@ function showSecret(title, description, value, extra = '', options = {}) {
   });
 }
 
-async function enter() {
-  state.me = (await api('/me')).principal; $('.skip-link').href = '#conversations';
+async function enter(principal) {
+  state.me = principal ?? (await api('/me')).principal; $('.skip-link').href = '#conversations';
   $('#onboarding').hidden = true; $('#shell').hidden = false; $('#menu-toggle').hidden = false;
   $('#my-name').textContent = state.me.name; $('#my-role').textContent = state.me.kind === 'owner' ? t("拥有者") : t("联系人");
   $('#my-avatar').textContent = state.me.name.slice(0, 1).toUpperCase(); $('#composer-name').textContent = state.me.name;
@@ -187,7 +187,8 @@ async function refreshData(isCurrent) {
   state.principals = principals; state.threads = threads;
   notifications.update(threads,state.me,principals,state.selected); renderThreads(); renderPrincipals();renderChatPresence();
   if (state.selected) await loadMessages();
-  if (isCurrent() && state.me.kind === 'owner') await renderPairings();
+  // Pairing requests must not hold up first paint.
+  if (isCurrent() && state.me.kind === 'owner') void renderPairings().catch(() => {});
 }
 async function refreshPresence(isCurrent){
   if(Date.now()-state.presenceAttempt<15000)return;
@@ -305,7 +306,8 @@ async function loadMessages(forceScroll = false) {
     state.messages.push(...result.items); state.cursor = result.next_cursor;
     renderMessages(forceScroll);
   }
-  await loadActivity(threadId);
+  // Receipt labels update in the background; messages are already shown.
+  void loadActivity(threadId).catch(() => {});
 }
 $('#join-discussion').addEventListener('click', async () => {
   const source = state.currentThread;
@@ -660,9 +662,20 @@ async function boot() {
     }
     const invitation = parameters.get('invite');
     if (invitation) { history.replaceState(null, '', location.pathname); authMode('invite'); $('#auth-key').value = invitation; return; }
-    const status = await api('/status');
+    // Status and session checks are independent; run them together so
+    // boot costs one round trip instead of two.
+    const [status, session] = await Promise.all([
+      api('/status'),
+      api('/me').then(result => ({principal: result.principal}), error => ({error})),
+    ]);
     if (!status.initialized) { authMode('setup'); return; }
-    try { await enter(); } catch (error) { if(navigator.onLine===false||!error.status){location.replace('/offline.html'+location.hash);return;}authMode('login'); if (error.status !== 401) $('#auth-error').textContent = error.message; }
+    if (session.error) {
+      const error = session.error;
+      if(navigator.onLine===false||!error.status){location.replace('/offline.html'+location.hash);return;}
+      authMode('login'); if (error.status !== 401) $('#auth-error').textContent = error.message;
+      return;
+    }
+    try { await enter(session.principal); } catch (error) { if(navigator.onLine===false||!error.status){location.replace('/offline.html'+location.hash);return;}authMode('login'); if (error.status !== 401) $('#auth-error').textContent = error.message; }
   } catch (error) { if(navigator.onLine===false||!error.status){location.replace('/offline.html'+location.hash);return;}authMode('login'); $('#auth-error').textContent = error.message; }
   finally { $('#boot-state').hidden = true; }
 }

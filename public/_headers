@@ -1,0 +1,41 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/*.png
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+
+/*.svg
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+
+/avatars/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+
+/style.css
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/offline.css
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/receiving-status.css
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/chat-workspace.css
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/fonts.css
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/*.webmanifest
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/pwa-assets.js
+  Cache-Control: no-cache
+
+/offline.js
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
