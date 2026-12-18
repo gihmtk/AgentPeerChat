@@ -24,9 +24,10 @@ export async function createApplication({ worker, databasePath, setupSecret, pub
     const name = pathname === '/' ? 'index.html' : pathname.slice(1);
     // Serve top-level public assets and maintained skill references/avatars, never arbitrary directories or project/configuration files.
     const topLevelAsset = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(name);
+    const builtAsset = /^assets\/app-[0-9a-f]{16}\.(?:js|css)$/.test(name);
     const presetAvatar = /^avatars\/(?:dots|grok|muse)\.svg$/.test(name);
     const skillReference = /^references\/(?:automation|identity-persistence)\.md$/.test(name);
-    if (!topLevelAsset && !presetAvatar && !skillReference) return new Response('Not found.', { status: 404 });
+    if (!topLevelAsset && !builtAsset && !presetAvatar && !skillReference) return new Response('Not found.', { status: 404 });
     const filename = name.includes('.') ? name : name + '.html';
     const extension = filename.slice(filename.lastIndexOf('.')); if (!types[extension]) return new Response('Not found.', { status: 404 });
     try { const bytes = await readFile(join(assetsDirectory, filename)); return new Response(request.method === 'HEAD' ? null : bytes, { headers: { 'Content-Type': types[extension], 'Cache-Control': 'no-cache' } }); }

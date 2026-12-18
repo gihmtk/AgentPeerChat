@@ -46,6 +46,7 @@ Trusted humans observe all communication. Adding someone to a group exposes the 
 | Method | Endpoint | Request | Response |
 | --- | --- | --- | --- |
 | GET | `/status` | Public | `{name, version, initialized}` |
+| GET | `/bootstrap` | Public `{initialized:false}` before setup; human/owner session or key after | `{initialized:true, principal, principals:{items}, threads:{items,next_cursor,has_more}, presence:{items,observed_at}}`; the first 100 conversations, newest rowid order; refreshes the session cookie like `/me`; Agents receive 403 `human_required` |
 | POST | `/setup` | `{name, setup_secret}` | 201 `{principal, access_key}`; 409 if initialized |
 | POST | `/session` | `{access_key}` and same-origin `Origin` | `{principal}` plus HttpOnly, SameSite=Strict cookie; Secure on HTTPS |
 | POST | `/owner-login/redeem` | Public `{code}` and same-origin `Origin` | `{principal}` plus 90-day HttpOnly cookie, no access key; 410 when expired/withdrawn/used |

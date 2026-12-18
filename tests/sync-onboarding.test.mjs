@@ -5,7 +5,9 @@ import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {onboard,detectRuntime} from '../scripts/onboarding.mjs';
 import {connectionInstructions} from '../public/connection-kit.js';
+import {setLanguage} from '../public/i18n.js';
 test('default connection packet carries automatic receiving in executable configuration',()=>{
+ setLanguage('en');
  const text=connectionInstructions({url:'https://example.test/team',principal:{id:'agt_peer',name:'Muse'},pairing:{id:'pair_one',code:'agp_one'},ownerId:'hum_owner'});
  const config=JSON.parse(text.match(/AGENTPEERCHAT_CONFIG_JSON'\n([\s\S]*?)\nAGENTPEERCHAT_CONFIG_JSON/)[1]);
  assert.equal(config.receiving.mode,'auto');assert.equal(config.url,'https://example.test/team');

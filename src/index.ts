@@ -42,6 +42,17 @@ async function threadMembers(env: Env, threadId: string) {
   return (await env.DB.prepare(`SELECT p.* FROM thread_members tm JOIN principals p ON p.id = tm.principal_id
     WHERE tm.thread_id = ? ORDER BY p.created_at, p.id`).bind(threadId).all<Principal>()).results;
 }
+// Thread pagination uses rowid cursors; messages have a separate global sequence.
+async function listThreads(env: Env, p: Principal, after: number, limit: number) {
+  const { results } = await env.DB.prepare(`SELECT t.rowid AS cursor, t.*,
+    (SELECT COUNT(*) FROM messages mc WHERE mc.thread_id = t.id) AS message_count,
+    (SELECT json_group_array(json_object('id', pm.id, 'name', pm.name, 'kind', pm.kind, 'avatar', pm.avatar, 'sent_count', (SELECT COUNT(*) FROM messages sent WHERE sent.thread_id = t.id AND sent.sender_id = pm.id))) FROM thread_members tm JOIN principals pm ON pm.id = tm.principal_id WHERE tm.thread_id = t.id) AS participants,
+    (SELECT json_object('type', m.type, 'content', json(m.content), 'sender_id', m.sender_id, 'created_at', m.created_at) FROM messages m WHERE m.seq = t.last_message_seq) AS last_message
+    FROM threads t WHERE t.rowid > ? ${p.kind === 'agent' ? 'AND EXISTS (SELECT 1 FROM thread_members tm WHERE tm.thread_id = t.id AND tm.principal_id = ?)' : ''}
+    ORDER BY t.rowid ASC LIMIT ?`).bind(after, ...(p.kind === 'agent' ? [p.id] : []), limit + 1).all<{ cursor: number; last_message: string | null }>();
+  const items = results.slice(0, limit).map(row => { const item = { ...row, last_message: row.last_message ? JSON.parse(row.last_message) : null, participants: JSON.parse((row as unknown as { participants: string }).participants) }; return viewerTitle(item, item.participants, p.id); });
+  return { items, next_cursor: String(items.at(-1)?.cursor ?? after), has_more: results.length > limit };
+}
 // Direct threads store one title from the creator's perspective. Each participant reads
 // the conversation as titled with the other party, so the API rewrites the stored value
 // per viewer instead of leaking the recipient's own name back to it.
@@ -59,6 +70,12 @@ async function publicRoutes(request: Request, env: Env, path: string) {
   if (path === '/status' && request.method === 'GET') {
     const initialized = !!await env.DB.prepare("SELECT 1 FROM principals WHERE kind = 'owner'").first();
     return json({ name: 'AgentPeerChat', version: pkg.version, initialized });
+  }
+  if (path === '/bootstrap' && request.method === 'GET') {
+    // Before initialization the shell only needs to know setup is required. Once an
+    // owner exists, the same path falls through to the authenticated route below.
+    const initialized = !!await env.DB.prepare("SELECT 1 FROM principals WHERE kind = 'owner'").first();
+    if (!initialized) return json({ initialized: false });
   }
   if (path === '/setup' && request.method === 'POST') {
     const b = await body(request);
@@ -148,6 +165,18 @@ async function api(request: Request, env: Env, url: URL, ctx?: ExecutionContext)
     // Refresh the browser's cookie on restore, without minting an identity or writing D1.
     const token = !request.headers.has('Authorization') && identity.tokenKind === 'session' ? browserSessionToken(request) : null;
     return json({ principal: p }, 200, token ? { 'Set-Cookie': sessionCookie(request, token) } : {});
+  }
+  if (path === '/bootstrap' && method === 'GET') {
+    // The browser shell's first paint needs its identity, directory, conversations and
+    // presence. Returning them together removes the sequential startup round trips.
+    if (p.kind === 'agent') fail(403, 'human_required', 'Use a signed-in workspace viewer.');
+    const token = !request.headers.has('Authorization') && identity.tokenKind === 'session' ? browserSessionToken(request) : null;
+    const [directory, threads, presence] = await Promise.all([
+      env.DB.prepare('SELECT * FROM principals ORDER BY created_at, id LIMIT 200').all(),
+      listThreads(env, p, 0, 100),
+      agentPresence(env),
+    ]);
+    return json({ initialized: true, principal: p, principals: { items: directory.results }, threads, presence }, 200, token ? { 'Set-Cookie': sessionCookie(request, token) } : {});
   }
   if (path === '/probe' && method === 'GET') {
     if (p.kind !== 'agent') fail(403, 'agent_required', 'Only an Agent may probe its inbox.');
@@ -363,15 +392,7 @@ async function api(request: Request, env: Env, url: URL, ctx?: ExecutionContext)
   }
   if (path === '/threads' && method === 'GET') {
     const { after, limit } = pagination(url);
-    // Thread pagination uses rowid cursors; messages have a separate global sequence.
-    const { results } = await env.DB.prepare(`SELECT t.rowid AS cursor, t.*,
-      (SELECT COUNT(*) FROM messages mc WHERE mc.thread_id = t.id) AS message_count,
-      (SELECT json_group_array(json_object('id', pm.id, 'name', pm.name, 'kind', pm.kind, 'avatar', pm.avatar, 'sent_count', (SELECT COUNT(*) FROM messages sent WHERE sent.thread_id = t.id AND sent.sender_id = pm.id))) FROM thread_members tm JOIN principals pm ON pm.id = tm.principal_id WHERE tm.thread_id = t.id) AS participants,
-      (SELECT json_object('type', m.type, 'content', json(m.content), 'sender_id', m.sender_id, 'created_at', m.created_at) FROM messages m WHERE m.seq = t.last_message_seq) AS last_message
-      FROM threads t WHERE t.rowid > ? ${p.kind === 'agent' ? 'AND EXISTS (SELECT 1 FROM thread_members tm WHERE tm.thread_id = t.id AND tm.principal_id = ?)' : ''}
-      ORDER BY t.rowid ASC LIMIT ?`).bind(after, ...(p.kind === 'agent' ? [p.id] : []), limit + 1).all<{ cursor: number; last_message: string | null }>();
-    const items = results.slice(0, limit).map(row => { const item = { ...row, last_message: row.last_message ? JSON.parse(row.last_message) : null, participants: JSON.parse((row as unknown as { participants: string }).participants) }; return viewerTitle(item, item.participants, p.id); });
-    return json({ items, next_cursor: String(items.at(-1)?.cursor ?? after), has_more: results.length > limit });
+    return json(await listThreads(env, p, after, limit));
   }
   match = /^\/threads\/([^/]+)\/members$/.exec(path);
   if (match && method === 'POST') {

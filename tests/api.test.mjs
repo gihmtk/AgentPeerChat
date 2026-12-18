@@ -36,6 +36,11 @@ before(async () => {
 });
 after(async () => { await mf?.dispose(); });
 
+test('before setup, bootstrap reports an uninitialized instance without a session', async () => {
+  const boot = await call('/bootstrap', { key: null });
+  assert.equal(boot.status, 200); assert.deepEqual(boot.data, { initialized: false });
+});
+
 test('setup secret is required; concurrent initialization produces exactly one owner', async () => {
   const status = await call('/status', { key: null }); assert.equal(status.data.initialized, false);
   const { version } = JSON.parse(await readFile('package.json', 'utf8'));
@@ -60,6 +65,19 @@ test('owner creates agents; tokens are stored hashed and agent cannot administer
   [a, b, c] = created;
   assert.equal((await call('/agents', { method: 'POST', key: a.key, body: { name: 'Uninvited' } })).status, 403);
   assert.equal((await call('/tokens', { key: a.key })).status, 403);
+});
+
+test('bootstrap returns the browser workspace in one request and rejects Agents', async () => {
+  const boot = await call('/bootstrap');
+  assert.equal(boot.status, 200); assert.equal(boot.data.initialized, true);
+  assert.equal(boot.data.principal.id, ownerId);
+  assert.ok(boot.data.principals.items.some(p => p.id === ownerId && p.kind === 'owner'));
+  assert.ok(boot.data.principals.items.some(p => p.id === a.id && p.name === 'Planner'));
+  assert.ok(Array.isArray(boot.data.threads.items)); assert.equal(boot.data.threads.has_more, false);
+  assert.equal(boot.data.threads.next_cursor, '0');
+  assert.ok(boot.data.presence.items.length >= 3); assert.equal(typeof boot.data.presence.observed_at, 'string');
+  assert.equal((await call('/bootstrap', { key: 'invalid' })).status, 401);
+  assert.equal((await call('/bootstrap', { key: a.key })).status, 403);
 });
 
 test('owner can edit names and avatar presets without changing access; image validation rejects unsafe formats',async()=>{

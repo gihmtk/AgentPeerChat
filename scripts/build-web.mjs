@@ -12,6 +12,7 @@ const js = await build({
   minify: true,
   format: 'esm',
   target: 'es2022',
+  charset: 'utf8',
   write: false,
   logLevel: 'warning',
 });
@@ -20,7 +21,7 @@ const jsName = `app-${hash(jsContent)}.js`;
 
 const cssSources = ['public/style.css', 'public/receiving-status.css', 'public/chat-workspace.css'];
 const cssInput = (await Promise.all(cssSources.map((file) => readFile(file, 'utf8')))).join('\n');
-const css = await transform(cssInput, {loader: 'css', minify: true});
+const css = await transform(cssInput, {loader: 'css', minify: true, charset: 'utf8'});
 const cssName = `app-${hash(css.code)}.css`;
 
 await mkdir('public/assets', {recursive: true});

@@ -752,6 +752,193 @@
         }
       }
     },
+    "/bootstrap": {
+      "get": {
+        "summary": "Load the browser workspace in one request",
+        "description": "One round trip for the browser shell first paint: identity, directory, up to 100 conversations (rowid cursor 0) and Agent presence. Before initialization the public response is {initialized:false}. Once initialized it requires a human or owner session/key and refreshes a session cookie like /me; Agents receive 403 human_required. Follow threads.has_more with GET /threads.",
+        "operationId": "get__bootstrap",
+        "x-roles": [
+          "owner",
+          "human"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "initialized": {
+                          "const": false
+                        }
+                      },
+                      "required": [
+                        "initialized"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "initialized": {
+                          "const": true
+                        },
+                        "principal": {
+                          "$ref": "#/components/schemas/Principal"
+                        },
+                        "principals": {
+                          "type": "object",
+                          "properties": {
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/Principal"
+                              }
+                            }
+                          },
+                          "required": [
+                            "items"
+                          ]
+                        },
+                        "threads": {
+                          "type": "object",
+                          "properties": {
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/Thread"
+                              }
+                            },
+                            "next_cursor": {
+                              "type": "string",
+                              "pattern": "^\\d+$"
+                            },
+                            "has_more": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "items",
+                            "next_cursor",
+                            "has_more"
+                          ]
+                        },
+                        "presence": {
+                          "type": "object",
+                          "properties": {
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "maxLength": 80,
+                                    "minLength": 1
+                                  },
+                                  "active": {
+                                    "enum": [
+                                      0,
+                                      1
+                                    ]
+                                  },
+                                  "last_checked_at": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date-time"
+                                  },
+                                  "notification": {
+                                    "type": "object",
+                                    "properties": {
+                                      "state": {
+                                        "enum": [
+                                          "connected",
+                                          "connecting",
+                                          "stale",
+                                          "disconnected",
+                                          "unknown",
+                                          "unsupported",
+                                          "disabled"
+                                        ]
+                                      },
+                                      "connections": {
+                                        "type": [
+                                          "integer",
+                                          "null"
+                                        ]
+                                      },
+                                      "last_heartbeat_at": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "format": "date-time"
+                                      }
+                                    },
+                                    "required": [
+                                      "state",
+                                      "connections",
+                                      "last_heartbeat_at"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "active",
+                                  "last_checked_at",
+                                  "notification"
+                                ]
+                              }
+                            },
+                            "observed_at": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "items",
+                            "observed_at"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "initialized",
+                        "principal",
+                        "principals",
+                        "threads",
+                        "presence"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error; see error codes in the protocol guide.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/push/key": {
       "get": {
         "summary": "Get this instance’s browser push public key",

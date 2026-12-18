@@ -15,8 +15,8 @@ try {
  const bundle=await build({entryPoints:['src/cloudflare.ts'],bundle:true,format:'esm',platform:'browser',external:['cloudflare:workers'],write:false});
  const secret=crypto.randomUUID();
  mf=new Miniflare(convertV4MiniflareOptions({workers:[{name:'receiving-browser',modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-10-02',d1Databases:{DB:'receiving-browser'},durableObjects:{NOTIFICATIONS:{className:'MailboxHub',useSQLite:true}},bindings:{SETUP_SECRET:secret},serviceBindings:{ASSETS:async request=>{
-   const name=new URL(request.url).pathname.slice(1)||'index.html';
-   if(!/^(?:[\w.-]+|avatars\/[\w.-]+)$/.test(name))return new Response('',{status:404});
+   const requested=new URL(request.url).pathname.slice(1)||'index.html';const name=requested==='offline'?'offline.html':requested;
+   if(!/^(?:[\w.-]+|avatars\/[\w.-]+|assets\/[\w.-]+)$/.test(name))return new Response('',{status:404});
    try {return new Response(await readFile('public/'+name),{headers:{'Content-Type':name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':name.endsWith('.svg')?'image/svg+xml':'text/html'}});}catch{return new Response('',{status:404});}
  }}}]}));
  const db=await mf.getD1Database('DB');

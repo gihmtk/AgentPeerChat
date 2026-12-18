@@ -13,7 +13,7 @@ import { createReceivingPage } from './receiving-status.js';
 initLanguage();
 const $ = selector => document.querySelector(selector);
 const appBase = document.querySelector('meta[name="agentpeerchat-base"]')?.content ?? document.querySelector('meta[name="agentgram-base"]')?.content ?? '';
-const state = { me: null, principals: [], threads: [], selected: null, messages: [], members: [], cursor: '0', view: 'conversations', authMode: 'login', modalAction: null, secretOpen: false, inspector: false, chatFilter: 'all', currentThread: null, inviteCode: null, pendingThread: null, pendingWakeAgent: null, wakeNavigation: 0, receiptCounts: new Map(), receivingCheckedAt: 0, presence: new Map(), presenceAt: 0, presenceAttempt: 0, forceScroll: false, unseen: 0 };
+const state = { me: null, principals: [], threads: [], selected: null, messages: [], members: [], cursor: '0', view: 'conversations', authMode: 'login', modalAction: null, secretOpen: false, inspector: false, chatFilter: 'all', currentThread: null, inviteCode: null, pendingThread: null, pendingWakeAgent: null, wakeNavigation: 0, receiptCounts: new Map(), receivingCheckedAt: 0, presence: new Map(), presenceAt: 0, presenceAttempt: 0, forceScroll: false, unseen: 0, pendingBoot: null };
 const el = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; };
 const avatarColors = ['#a45767', '#547767', '#526c9c', '#7861a0', '#916c43', '#477e85'];
 function colorAvatar(node, name) { node.style.background = avatarColors[Array.from(name).reduce((n, c) => n + c.codePointAt(0), 0) % avatarColors.length]; }
@@ -55,8 +55,31 @@ async function allPages(path, initial = '0') {
   do { last = await api(`${path}${path.includes('?') ? '&' : '?'}after=${cursor}&limit=100`); items.push(...last.items); cursor = last.next_cursor; } while (last.has_more);
   return { items, next_cursor: cursor, last };
 }
+// The last opened conversation is prefetched alongside the bootstrap request so
+// its first page and receipts arrive in the same round trip as the shell data.
+const LAST_THREAD_KEY = 'agentpeerchat.last-thread';
+let threadPrefetch = null;
+function readLastThread() {
+  try { const id = localStorage.getItem(LAST_THREAD_KEY); return id && /^thr_[A-Za-z0-9_-]+$/.test(id) ? id : null; } catch { return null; }
+}
+function startThreadPrefetch(threadId) {
+  if (!threadId) return;
+  threadPrefetch = {
+    threadId,
+    messages: allPages(`/threads/${encodeURIComponent(threadId)}`).catch(() => null),
+    activity: api(`/threads/${encodeURIComponent(threadId)}/activity`).catch(() => null),
+  };
+}
+async function takePrefetch(kind, threadId) {
+  if (!threadPrefetch || threadPrefetch.threadId !== threadId) return null;
+  const pending = threadPrefetch[kind];
+  if (!pending) return null;
+  threadPrefetch[kind] = null;
+  return await pending;
+}
 function authMode(mode) {
   chatSync.stop();
+  state.pendingBoot = null;
   receivingPage.reset();browserEvents.stop();notifications.stop();state.presence.clear();state.presenceAt=0;state.presenceAttempt=0;
   state.authMode = mode;
   $('.skip-link').href = '#onboarding'; $('#menu-toggle').hidden = true; $('#onboarding').hidden = false; $('#shell').hidden = true; $('#auth-error').textContent = '';
@@ -152,15 +175,19 @@ function showSecret(title, description, value, extra = '', options = {}) {
   });
 }
 
-async function enter(principal) {
-  state.me = principal ?? (await api('/me')).principal; $('.skip-link').href = '#conversations';
+async function enter(bootstrap) {
+  const data = bootstrap ?? await api('/bootstrap');
+  if (!data?.initialized || !data.principal) throw new Error(t('Session ended. Sign in again.'));
+  state.me = data.principal; state.pendingBoot = data; $('.skip-link').href = '#conversations';
   $('#onboarding').hidden = true; $('#shell').hidden = false; $('#menu-toggle').hidden = false;
+  // The shell is on screen now; the conversation list shows its own loading rows.
+  $('#boot-state').hidden = true;
   $('#my-name').textContent = state.me.name; $('#my-role').textContent = state.me.kind === 'owner' ? t("拥有者") : t("联系人");
   $('#my-avatar').textContent = state.me.name.slice(0, 1).toUpperCase(); $('#composer-name').textContent = state.me.name;
   document.querySelectorAll('.owner-only').forEach(node => { node.hidden = state.me.kind !== 'owner'; });
   if (state.view === 'receiving' && state.me.kind !== 'owner') showView('conversations');
-  composer.identity(state.me.id);notifications.start(state.me);await chatSync.start();browserEvents.start();void pushClient.restore();
-  if(!state.pendingThread&&!state.selected)try{const saved=localStorage.getItem('agentpeerchat.last-thread.'+state.me.id);if(state.threads.some(t=>t.id===saved))state.pendingThread=saved;}catch{}
+  composer.identity(state.me.id);notifications.start(state.me);browserEvents.start();await chatSync.start();void pushClient.restore();
+  if(!state.pendingThread&&!state.selected)try{const saved=localStorage.getItem('agentpeerchat.last-thread.'+state.me.id)??readLastThread();if(state.threads.some(t=>t.id===saved))state.pendingThread=saved;}catch{}
   if (state.view === 'receiving' && state.me.kind === 'owner') receivingPage.start();
   await consumePendingThread();
   await consumePendingWake();
@@ -192,12 +219,22 @@ async function consumePendingThread() {
   await selectThread(target);
 }
 async function refreshData(isCurrent) {
-  const [directory,conversations] = await Promise.all([api('/principals'),allPages('/threads'),refreshPresence(isCurrent)]);
+  // The bootstrap response seeds the first reconciliation so the first paint does
+  // not wait for another directory, conversation and presence round trip.
+  const seed = state.pendingBoot; state.pendingBoot = null;
+  let principals, threads;
+  if (seed) {
+    principals = seed.principals.items; threads = seed.threads.items;
+    if (seed.presence) { state.presence = new Map(seed.presence.items.map(p => [p.id, p])); state.presenceAt = Date.now(); state.presenceAttempt = Date.now(); }
+    if (seed.threads.has_more) threads = [...threads, ...(await allPages('/threads', seed.threads.next_cursor)).items];
+  } else {
+    const [directory,conversations] = await Promise.all([api('/principals'),allPages('/threads'),refreshPresence(isCurrent)]);
+    principals = directory.items; threads = conversations.items;
+  }
   if (!isCurrent()) return;
-  const principals=directory.items,threads=conversations.items;
   state.principals = principals; state.threads = threads;
   notifications.update(threads,state.me,principals,state.selected); renderThreads(); renderPrincipals();renderChatPresence();
-  if (state.selected) await loadMessages();
+  if (state.selected) await Promise.all([loadMessages(), loadActivity(state.selected).catch(() => {})]);
   // Pairing requests must not hold up first paint.
   if (isCurrent() && state.me.kind === 'owner') void renderPairings().catch(() => {});
 }
@@ -293,17 +330,19 @@ async function selectThread(threadId) {
   closeThreadMenu(); state.unseen = 0; $('#jump-latest').hidden = true;
   $('#conversations').classList.add('chat-open');
   composer.select(threadId); $('#jump-latest').hidden=true;
-  try{localStorage.setItem('agentpeerchat.last-thread.'+state.me.id,threadId);}catch{}
+  try{localStorage.setItem('agentpeerchat.last-thread.'+state.me.id,threadId);localStorage.setItem(LAST_THREAD_KEY,threadId);}catch{}
   history.replaceState(null,'',location.pathname+location.search+'#thread='+encodeURIComponent(threadId));
   state.selected = threadId; state.currentThread = null; state.messages = []; state.cursor = '0'; state.receiptCounts.clear(); state.receivingCheckedAt = 0; $('#chat-receiving').textContent = '';
   $('#observe-actions').hidden = true; $('#message-text').disabled = true; $('#send-button').disabled = true;
   $('#compose-error').textContent = '';
   $('#chat-empty').hidden = true; $('#chat-active').hidden = false; $('#chat-title').textContent = t('Loading conversation…'); $('#chat-members').textContent = ''; renderThreads(); $('#message-list').replaceChildren(el('p', 'empty-list', t('Loading messages…'))); $('#message-list').setAttribute('aria-busy', 'true');
-  try { await loadMessages(true); } catch (error) { if (state.selected === threadId) { $('#message-list').replaceChildren(el('p', 'empty-list error', t('Could not load this conversation. Select it again to retry.'))); toast(error.message); } } finally { if (state.selected === threadId) $('#message-list').setAttribute('aria-busy', 'false'); }
+  // Messages and receipts load in parallel; the message list renders as soon as its page arrives.
+  try { await Promise.all([loadMessages(true),loadActivity(threadId).catch(()=>{})]); } catch (error) { if (state.selected === threadId) { $('#message-list').replaceChildren(el('p', 'empty-list error', t('Could not load this conversation. Select it again to retry.'))); toast(error.message); } } finally { if (state.selected === threadId) $('#message-list').setAttribute('aria-busy', 'false'); }
 }
 async function loadMessages(forceScroll = false) {
   const threadId = state.selected, cursor = state.cursor, me = state.me;
-  const result = await allPages(`/threads/${threadId}`, cursor);
+  const prefetched = cursor === '0' ? await takePrefetch('messages', threadId) : null;
+  const result = prefetched ?? await allPages(`/threads/${threadId}`, cursor);
   if (state.me !== me || state.selected !== threadId || state.cursor !== cursor) return;
   $('#chat-title').textContent = chatName(result.last.thread,state.me.id);
   $('#chat-members').textContent = conversationSubtitle(result.last.thread);
@@ -328,8 +367,6 @@ async function loadMessages(forceScroll = false) {
     state.messages.push(...result.items); state.cursor = result.next_cursor;
     renderMessages(scrollToLatest);
   }
-  // Receipt labels update in the background; messages are already shown.
-  void loadActivity(threadId).catch(() => {});
 }
 $('#join-discussion').addEventListener('click', async () => {
   const source = state.currentThread;
@@ -368,7 +405,7 @@ async function toggleInspector() { state.inspector = !state.inspector; renderMem
 $('#toggle-activity').addEventListener('click', toggleInspector); $('#group-info').addEventListener('click', toggleInspector); $('#close-inspector').addEventListener('click', () => { state.inspector = false; renderMembers(); });
 async function loadActivity(threadId) {
   const me = state.me;
-  const activity = (await api(`/threads/${threadId}/activity`)).items;
+  const activity = ((await takePrefetch('activity', threadId)) ?? await api(`/threads/${threadId}/activity`)).items;
   if (state.me !== me || state.selected !== threadId) return;
   for (const item of activity) {
     const agents = item.recipients.filter(r => state.principals.find(p => p.id === r.recipient_id)?.kind === 'agent');
@@ -393,7 +430,7 @@ $('#add-members').addEventListener('click', () => {
   if (!choices.length) { toast(t("Everyone in your network is already in this group.")); return; }
   openModal(t("Add to the group"), t("New participants can read the group’s history and receive future messages."), async data => {
     await api(`/threads/${state.selected}/members`, { method: 'POST', data: { members: data.getAll('members') } });
-    $('#modal').close(); await loadMessages(); toast(t("Group members updated."));
+    $('#modal').close(); await Promise.all([loadMessages(),loadActivity(state.selected).catch(()=>{})]); toast(t("Group members updated."));
   });
   const wrapper = el('div', 'check-list');
   for (const p of choices) { const label = el('label'), input = el('input'); input.type = 'checkbox'; input.name = 'members'; input.value = p.id; label.append(input, document.createTextNode(`${p.name} · ${p.kind}`)); wrapper.append(label); }
@@ -431,7 +468,7 @@ $('#delete-thread').addEventListener('click', async () => {
   try { await api(`/threads/${threadId}`, { method: 'DELETE' }); }
   catch (error) { if (error.status !== 404) { toast(error.message); return; } }
   state.threads = state.threads.filter(item => item.id !== threadId);
-  try { if (localStorage.getItem('agentpeerchat.last-thread.' + me.id) === threadId) localStorage.removeItem('agentpeerchat.last-thread.' + me.id); } catch {}
+  try { if (localStorage.getItem('agentpeerchat.last-thread.' + me.id) === threadId) localStorage.removeItem('agentpeerchat.last-thread.' + me.id); if (localStorage.getItem(LAST_THREAD_KEY) === threadId) localStorage.removeItem(LAST_THREAD_KEY); } catch {}
   if (wasSelected) {
     state.selected = null; state.currentThread = null; state.messages = []; state.members = []; state.cursor = '0'; state.receiptCounts.clear(); state.forceScroll = false; state.unseen = 0;
     composer.forget(threadId); composer.reset();
@@ -766,21 +803,13 @@ async function boot() {
     }
     const invitation = parameters.get('invite');
     if (invitation) { history.replaceState(null, '', location.pathname); authMode('invite'); $('#auth-key').value = invitation; return; }
-    // Status and session checks are independent; run them together so
-    // boot costs one round trip instead of two.
-    const [status, session] = await Promise.all([
-      api('/status'),
-      api('/me').then(result => ({principal: result.principal}), error => ({error})),
-    ]);
-    if (!status.initialized) { authMode('setup'); return; }
-    if (session.error) {
-      const error = session.error;
-      if(navigator.onLine===false||!error.status){location.replace('/offline'+location.hash);return;}
-      authMode('login'); if (error.status !== 401) $('#auth-error').textContent = error.message;
-      return;
-    }
-    try { await enter(session.principal); } catch (error) { if(navigator.onLine===false||!error.status){location.replace('/offline'+location.hash);return;}authMode('login'); if (error.status !== 401) $('#auth-error').textContent = error.message; }
-  } catch (error) { if(navigator.onLine===false||!error.status){location.replace('/offline'+location.hash);return;}authMode('login'); $('#auth-error').textContent = error.message; }
+    // One request loads initialization state, identity, directory, conversations
+    // and presence. The last opened conversation prefetches alongside it.
+    startThreadPrefetch(state.pendingThread || readLastThread());
+    const bootData = await api('/bootstrap');
+    if (!bootData.initialized) { threadPrefetch = null; authMode('setup'); return; }
+    try { await enter(bootData); } catch (error) { if(navigator.onLine===false||!error.status){location.replace('/offline'+location.hash);return;}authMode('login'); if (error.status !== 401) $('#auth-error').textContent = error.message; }
+  } catch (error) { if(navigator.onLine===false||!error.status){location.replace('/offline'+location.hash);return;}authMode('login'); if (error.status !== 401) $('#auth-error').textContent = error.message; }
   finally { $('#boot-state').hidden = true; }
 }
 // Keep an existing owner session, even when reopening an already-used or expired link.

@@ -10,7 +10,7 @@ const chinese = new Map(Object.entries(translations).map(([zh, en]) => [en, zh])
 const korean = new Map(Object.entries(koreanTranslations));
 const koreanReverse = new Map(Object.entries(koreanTranslations).map(([en, ko]) => [ko, en]));
 let language = 'ko';
-try { const saved = typeof window !== 'undefined' ? globalThis.localStorage?.getItem('agentpeerchat.language') : null; if (['en', 'zh', 'ko'].includes(saved)) language = saved; } catch {}
+try { const saved = typeof window !== 'undefined' ? (globalThis.localStorage?.getItem('agentpeerchat.language') ?? globalThis.localStorage?.getItem('agentgram.language')) : null; if (['en', 'zh', 'ko'].includes(saved)) language = saved; } catch {}
 export const getLanguage = () => language;
 export const getLocale = () => language === 'zh' ? 'zh-CN' : language === 'ko' ? 'ko-KR' : 'en-US';
 export function t(source, ...values) {
@@ -37,9 +37,9 @@ export function applyLanguage(root = document) {
   for (let node; (node = walker.nextNode());) {
     if (!node.parentElement || node.parentElement.closest(excluded)) continue;
     const current = node.nodeValue, key = current.trim();
-    if (!english.has(key) && !chinese.has(key) && !korean.has(key)) continue;
+    if (!english.has(key) && !chinese.has(key) && !korean.has(key) && !koreanReverse.has(key)) continue;
     let record = records.get(node);
-    if (!record || current !== record.last) record = { base: english.get(key) ?? key, prefix: current.match(/^\s*/)[0], suffix: current.match(/\s*$/)[0] };
+    if (!record || current !== record.last) record = { base: english.get(key) ?? koreanReverse.get(key) ?? key, prefix: current.match(/^\s*/)[0], suffix: current.match(/\s*$/)[0] };
     node.nodeValue = record.prefix + translated(record.base) + record.suffix;
     record.last = node.nodeValue; records.set(node, record);
   }

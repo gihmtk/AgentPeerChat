@@ -2,7 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {syncInstructions,connectionInstructions} from '../public/connection-kit.js';
+import {setLanguage} from '../public/i18n.js';
 test('sync instructions default to automatic receiving and preserve manual/custom choices',()=>{
+ setLanguage('en');
  for(const minutes of [1,5,15,60,90,1440])assert.ok(syncInstructions({mode:'interval',minutes}).includes(`${minutes}-minute fallback`));
  assert.match(syncInstructions({mode:'manual'}),/Do not create a recurring schedule/);
  assert.match(syncInstructions(),/Automatic receiving is enabled by default/);

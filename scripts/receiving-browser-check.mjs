@@ -20,8 +20,8 @@ try {
   if(request.url==='https://api2.cursor.sh/automations/webhook/browser-fixture'){assert.equal(request.headers.get('Authorization'),'Bearer private-onboarding-fixture-key');privateWebhookCalls++;}
   else{assert.equal(request.url,'https://hooks.example.test/routine');webhookCalls++;}return new Response();
  },serviceBindings:{ASSETS:async request=>{
-   const name=new URL(request.url).pathname.slice(1)||'index.html';
-   if(!/^(?:[\w.-]+|avatars\/[\w.-]+)$/.test(name))return new Response('',{status:404});
+   const requested=new URL(request.url).pathname.slice(1)||'index.html';const name=requested==='offline'?'offline.html':requested;
+   if(!/^(?:[\w.-]+|avatars\/[\w.-]+|assets\/[\w.-]+)$/.test(name))return new Response('',{status:404});
    try {return new Response(await readFile('public/'+name),{headers:{'Content-Type':name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':name.endsWith('.svg')?'image/svg+xml':'text/html'}});}catch{return new Response('',{status:404});}
  }}}]}));
  const db=await mf.getD1Database('DB');

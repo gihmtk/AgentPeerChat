@@ -5,14 +5,14 @@ const upstream = 'http://127.0.0.1:8787';
 const prefix = (process.env.AGENTPEERCHAT_PREVIEW_PREFIX ?? '/agentpeerchat').replace(/\/$/, '');
 const publicOrigin = process.env.AGENTPEERCHAT_PREVIEW_ORIGIN;
 if (!publicOrigin || new URL(publicOrigin).protocol !== 'https:') throw new Error('Set AGENTPEERCHAT_PREVIEW_ORIGIN to the HTTPS test origin.');
-const assets = new Set(['/', '/index.html', '/app.js', '/connection-kit.js', '/chat-presentation.js', '/agentpeerchat-runtime.mjs', '/install.mjs', '/pairing-client.mjs', '/agentpeerchat.mjs', '/agent-guide.md', '/style.css', '/fonts.css', '/icon.svg', '/protocol.html', '/deployment.html', '/product.html', '/protocol', '/deployment', '/product', '/server-deployment.html', '/server-deployment', '/openapi.json']);
+const assets = new Set(['/', '/index.html', '/app.js', '/connection-kit.js', '/chat-presentation.js', '/agentpeerchat-runtime.mjs', '/install.mjs', '/pairing-client.mjs', '/agentpeerchat.mjs', '/agent-guide.md', '/style.css', '/fonts.css', '/icon.svg', '/protocol.html', '/deployment.html', '/product.html', '/protocol', '/deployment', '/product', '/server-deployment.html', '/server-deployment', '/offline', '/offline.css', '/offline.js', '/manifest.webmanifest', '/sw.js', '/pwa-assets.js', '/openapi.json']);
 const server = http.createServer(async (req, res) => {
   try {
     const requested = new URL(req.url, publicOrigin);
     if (requested.pathname === prefix) { res.writeHead(302, { Location: prefix + '/' }); res.end(); return; }
     if (!requested.pathname.startsWith(prefix + '/')) { res.writeHead(404); res.end(); return; }
     const path = requested.pathname.slice(prefix.length);
-    if (!assets.has(path) && !/^\/api\/v1(?:\/|$)/.test(path)) { res.writeHead(404); res.end(); return; }
+    if (!assets.has(path) && !/^\/assets\/app-[0-9a-f]{16}\.(?:js|css)$/.test(path) && !/^\/api\/v1(?:\/|$)/.test(path)) { res.writeHead(404); res.end(); return; }
     const chunks = []; let size = 0;
     for await (const chunk of req) { size += chunk.length; if (size > 65536) { res.writeHead(413); res.end(); return; } chunks.push(chunk); }
     const headers = new Headers();
@@ -27,7 +27,7 @@ const server = http.createServer(async (req, res) => {
     // Workers Assets canonicalizes *.html URLs; keep those redirects inside the preview prefix.
     if (output.location) {
       const target = new URL(output.location, upstream);
-      if (target.origin === upstream && assets.has(target.pathname)) output.location = prefix + target.pathname + target.search + target.hash;
+      if (target.origin === upstream && (assets.has(target.pathname) || /^\/assets\/app-[0-9a-f]{16}\.(?:js|css)$/.test(target.pathname))) output.location = prefix + target.pathname + target.search + target.hash;
     }
     const cookies = result.headers.getSetCookie();
     if (cookies.length) output['set-cookie'] = cookies.map(c => c.replace('Path=/', `Path=${prefix}/`) + (c.includes('; Secure') ? '' : '; Secure'));
