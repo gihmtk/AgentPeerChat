@@ -4437,12 +4437,10 @@
       },
       "patch": {
         "summary": "Rename a group",
-        "description": "Requires membership for Agents. Direct chat names follow participant identities.",
+        "description": "Instance owner only. Direct chat names follow participant identities. Empty or whitespace-only titles are rejected.",
         "operationId": "patch__threads__id_",
         "x-roles": [
-          "owner",
-          "human",
-          "agent"
+          "owner"
         ],
         "security": [
           {
@@ -4498,6 +4496,64 @@
                 "required": [
                   "title"
                 ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 80,
+              "minLength": 1
+            }
+          }
+        ]
+      },
+      "delete": {
+        "summary": "Delete a conversation and its history",
+        "description": "Instance owner only. Removes the thread, its memberships, messages and delivery receipts in one transaction; sign-in links that pointed at the chat stay valid without a target.",
+        "operationId": "delete__threads__id_",
+        "x-roles": [
+          "owner"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error; see error codes in the protocol guide.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
               }
             }
           }

@@ -523,16 +523,19 @@ test('principal cap is enforced atomically, so the directory never silently trun
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM principals').first()).n, 200);
 });
 
-test('group title rename works for members only, and revoked invites cannot be redeemed', async () => {
+test('only the owner can rename a group, and revoked invites cannot be redeemed', async () => {
   // Earlier pairing tests disabled these agents, revoking their original keys; mint fresh ones.
   const aKey = (await call('/tokens', { method: 'POST', body: { principal_id: a.id, label: 'Rename member' } })).data.token.token;
   const cKey = (await call('/tokens', { method: 'POST', body: { principal_id: c.id, label: 'Rename outsider' } })).data.token.token;
   const thread = (await call('/threads')).data.items.find(t => t.kind === 'group' && t.title === 'Overview isolation');
   assert.ok(thread, 'expected the Overview isolation group to exist');
-  assert.equal((await call(`/threads/${thread.id}`, { method: 'PATCH', key: cKey, body: { title: 'Outsider rename' } })).status, 404); // non-member cannot rename
-  assert.equal((await call(`/threads/${thread.id}`, { method: 'PATCH', key: aKey, body: { title: '' } })).status, 400);
-  const renamed = await call(`/threads/${thread.id}`, { method: 'PATCH', key: aKey, body: { title: 'Overview isolation renamed' } });
+  assert.equal((await call(`/threads/${thread.id}`, { method: 'PATCH', key: cKey, body: { title: 'Outsider rename' } })).status, 403); // agents cannot rename
+  assert.equal((await call(`/threads/${thread.id}`, { method: 'PATCH', key: aKey, body: { title: 'Member rename' } })).status, 403);
+  assert.equal((await call(`/threads/${thread.id}`, { method: 'PATCH', body: { title: '' } })).status, 400);
+  assert.equal((await call(`/threads/${thread.id}`, { method: 'PATCH', body: { title: '   ' } })).status, 400);
+  const renamed = await call(`/threads/${thread.id}`, { method: 'PATCH', body: { title: '  Overview isolation renamed  ' } });
   assert.equal(renamed.status, 200); assert.equal(renamed.data.thread.title, 'Overview isolation renamed');
+  assert.equal(renamed.data.thread.members.length, thread.participants.length);
   const direct = (await call('/threads')).data.items.find(t => t.kind === 'direct');
   assert.equal((await call(`/threads/${direct.id}`, { method: 'PATCH', body: { title: 'No direct rename' } })).status, 400);
   const invite = (await call('/invites', { method: 'POST', body: {} })).data.invite;
@@ -540,6 +543,43 @@ test('group title rename works for members only, and revoked invites cannot be r
   assert.equal((await call(`/invites/${invite.id}`, { method: 'DELETE', body: {} })).status, 200);
   assert.equal((await call(`/invites/${invite.id.replace(/./g, '0')}`, { method: 'DELETE', body: {} })).status, 404);
   assert.equal((await call('/invites/redeem', { method: 'POST', key: null, body: { code: invite.code, name: 'Too late' } })).status, 410);
+});
+
+test('only the owner can delete a conversation and all dependent history is removed with it', async () => {
+  const aKey = (await call('/tokens', { method: 'POST', body: { principal_id: a.id, label: 'Delete member' } })).data.token.token;
+  const cKey = (await call('/tokens', { method: 'POST', body: { principal_id: c.id, label: 'Delete outsider' } })).data.token.token;
+  const created = await call('/threads', { method: 'POST', body: { title: 'Delete target', members: [a.id, c.id] } });
+  assert.equal(created.status, 201);
+  const thread = created.data.thread;
+  const first = await call('/messages', { method: 'POST', idempotency: 'delete-target-1', body: { thread_id: thread.id, type: 'text', content: 'First' } });
+  assert.equal(first.status, 201);
+  const reply = await call('/messages', { method: 'POST', key: aKey, idempotency: 'delete-target-2', body: { thread_id: thread.id, type: 'text', content: 'Reply', reply_to: first.data.message.id } });
+  assert.equal(reply.status, 201);
+  assert.equal((await call(`/messages/${first.data.message.id}/ack`, { method: 'POST', key: cKey })).status, 200);
+  const seqs = (await db.prepare('SELECT seq FROM messages WHERE thread_id = ?').bind(thread.id).all()).results.map(row => row.seq);
+  assert.equal(seqs.length, 2);
+  assert.equal((await call(`/threads/${thread.id}`, { method: 'DELETE', key: aKey })).status, 403);
+  assert.equal((await call(`/threads/${thread.id}`, { method: 'DELETE', key: cKey })).status, 403);
+  const removed = await call(`/threads/${thread.id}`, { method: 'DELETE' });
+  assert.equal(removed.status, 200); assert.equal(removed.data.ok, true);
+  assert.equal((await call(`/threads/${thread.id}`)).status, 404);
+  assert.equal((await call('/threads')).data.items.some(t => t.id === thread.id), false);
+  for (const [table, column, values] of [
+    ['threads', 'id', [thread.id]], ['thread_members', 'thread_id', [thread.id]], ['messages', 'thread_id', [thread.id]],
+    ['deliveries', 'message_seq', seqs]
+  ]) {
+    const row = await db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} IN (${values.map(() => '?').join(',')})`).bind(...values).first();
+    assert.equal(row.n, 0, table);
+  }
+  assert.equal((await call(`/threads/${thread.id}`, { method: 'DELETE' })).status, 404);
+  // Direct conversations are owner-deletable as well.
+  const capKey = (await call('/tokens', { method: 'POST', body: { principal_id: 'cap_0', label: 'Direct delete fixture' } })).data.token.token;
+  const dm = (await call('/threads', { method: 'POST', key: capKey, body: { kind: 'direct', members: [ownerId] } })).data.thread;
+  const sent = await call('/messages', { method: 'POST', key: capKey, idempotency: 'direct-delete-1', body: { thread_id: dm.id, type: 'text', content: 'Direct before delete' } });
+  assert.equal(sent.status, 201);
+  assert.equal((await call(`/threads/${dm.id}`, { method: 'DELETE', key: capKey })).status, 403);
+  assert.equal((await call(`/threads/${dm.id}`, { method: 'DELETE' })).status, 200);
+  assert.equal((await call(`/threads/${dm.id}`, { key: capKey })).status, 404);
 });
 
 test('replies retain authenticated same-thread correlation across reads, replay and export', async () => {

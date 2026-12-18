@@ -366,11 +366,34 @@ async function api(request: Request, env: Env, url: URL, ctx?: ExecutionContext)
   }
   match = /^\/threads\/([^/]+)$/.exec(path);
   if (match && method === 'PATCH') {
+    // Only the instance owner may rename a conversation. Agents and invited humans keep
+    // their existing read/send access but cannot rewrite shared history metadata.
+    owner(p);
     const thread = await threadAccess(env, match[1], p);
     if (thread.kind === 'direct') fail(400, 'direct_title', 'Direct chats use participant names.');
     const title = str((await body(request)).title, 'title', 120);
     await env.DB.prepare('UPDATE threads SET title = ? WHERE id = ?').bind(title, match[1]).run();
-    return json({ thread: { ...thread, title } });
+    const members = await threadMembers(env, match[1]);
+    return json({ thread: { ...thread, title, members } });
+  }
+  if (match && method === 'DELETE') {
+    // Owner-only destructive action. Remove every dependent row in foreign-key order inside
+    // one batch so D1 and the Node SQLite backend never violate references or leave orphans.
+    owner(p);
+    const thread = await threadAccess(env, match[1], p);
+    const members = await threadMembers(env, thread.id);
+    await env.DB.batch([
+      // Clear self-references in the same thread before deleting its messages.
+      env.DB.prepare('UPDATE messages SET reply_to = NULL WHERE reply_to IN (SELECT id FROM messages WHERE thread_id = ?)').bind(thread.id),
+      env.DB.prepare('DELETE FROM deliveries WHERE message_seq IN (SELECT seq FROM messages WHERE thread_id = ?)').bind(thread.id),
+      env.DB.prepare('DELETE FROM messages WHERE thread_id = ?').bind(thread.id),
+      env.DB.prepare('DELETE FROM thread_members WHERE thread_id = ?').bind(thread.id),
+      // Sign-in links keep pointing at the owner even when their optional target chat is gone.
+      env.DB.prepare('UPDATE owner_login_grants SET thread_id = NULL WHERE thread_id = ?').bind(thread.id),
+      env.DB.prepare('DELETE FROM threads WHERE id = ?').bind(thread.id)
+    ]);
+    await notifyBrowsers(env, members.map(member => member.id));
+    return json({ ok: true });
   }
   if (match && method === 'GET') {
     const thread = await threadAccess(env, match[1], p), { after, limit } = pagination(url);

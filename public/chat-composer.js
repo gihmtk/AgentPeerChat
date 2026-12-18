@@ -58,6 +58,7 @@ export function createComposer({input,form,popup,mentionButton,replyBar,replyNam
       index=(index+(event.key==='ArrowDown'?1:-1)+matches.length)%matches.length;highlight();return;
     }
     if(event.key==='Escape'&&replying){replying=null;update();save();}
+    if(event.key==='Enter'&&(event.metaKey||event.ctrlKey)){event.preventDefault();if(!send.disabled)form.requestSubmit();return;}
     if(event.key==='Enter'&&!event.shiftKey&&!matchMedia('(pointer:coarse)').matches){event.preventDefault();if(!send.disabled)form.requestSubmit();}
   });
   mentionButton.addEventListener('click',()=>{input.focus();const start=input.selectionStart,end=input.selectionEnd;input.setRangeText((start&& !/\s/.test(input.value[start-1])?' ':'')+'@',start,end,'end');update();suggestions();save();});
@@ -66,6 +67,7 @@ export function createComposer({input,form,popup,mentionButton,replyBar,replyNam
   form.addEventListener('submit',event=>{event.preventDefault();if(!send.disabled)onSubmit();});
   return {payload,save,close,update,
     identity(id){drafts.identity(id);},
+    forget(id){drafts.set(id,{text:'',selected:[],replying:null,attempt:{signature:'',key:''}});},
     reset({forget=false}={}){if(forget)drafts.clear();thread=null;input.value='';selected=[];replying=null;enabled=false;close();update();},
     select(id){save();close();thread={id};const draft=drafts.get(id);input.value=draft?.text||'';selected=Array.isArray(draft?.selected)?draft.selected:[];replying=draft?.replying?.id?draft.replying:null;form.dataset.pendingKey=draft?.attempt?.key||'';form.dataset.pendingSignature=draft?.attempt?.signature||'';enabled=false;update();},
     context(value,canSend){thread=value;enabled=canSend;input.placeholder=value?.kind==='group'?t('Message {0} · @ to mention',value.title):t('Write a message…');update();},
