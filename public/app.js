@@ -352,6 +352,13 @@ function renderMembers() {
     summary.append(el('strong', '', p.name), p.kind==='agent'?presenceBadge(p):el('small','',p.kind==='owner'?t('拥有者'):t('联系人')));
     row.append(personAvatar(p), summary);
     if (!p.active) row.append(el('span', 'badge off', 'OFF'));
+    // A revoked Agent stays visible in history only until the owner removes it for good.
+    if (state.me.kind === 'owner' && p.kind === 'agent' && !p.active) {
+      const remove = el('button', 'text-button danger owner-only', t('删除'));
+      remove.type = 'button'; remove.hidden = state.me.kind !== 'owner'; remove.dataset.deleteAgent = p.id;
+      remove.addEventListener('click', () => deleteAgent(p));
+      row.append(remove);
+    }
     $('#inspector-member-list').append(row);
   }
 }
@@ -585,6 +592,23 @@ function editPrincipal(p){
   openModal(t('Edit profile'),'',async data=>{await api(`/principals/${p.id}`,{method:'PATCH',data:{name:data.get('name'),avatar:avatar()}});closeModal();await refresh();});
   const name=field(t('Name'),'name');name.value=p.name;name.maxLength=80;avatar=avatarPicker(p.avatar,name);$('#modal-submit').textContent=t('Save');
 }
+// Permanently remove a revoked (disabled) Agent identity. The server re-checks that the
+// caller is the owner and that the Agent is disabled before it deletes anything.
+async function deleteAgent(p) {
+  if (!confirm(t('永久删除 {0}？该 Agent 的消息、权限和剩余记录也会一并移除，且无法恢复。', p.name))) return;
+  try { await api(`/principals/${p.id}`, { method: 'DELETE' }); }
+  catch (error) { if (error.status !== 404) { toast(error.message); return; } }
+  // An open conversation that included this Agent must drop its removed messages too.
+  const reloadThread = state.selected && state.members.some(item => item.id === p.id) ? state.selected : null;
+  state.principals = state.principals.filter(item => item.id !== p.id);
+  state.members = state.members.filter(item => item.id !== p.id);
+  renderPrincipals(); renderMembers();
+  toast(t('已永久删除 {0}。', p.name));
+  try {
+    if (reloadThread) await selectThread(reloadThread);
+    await refresh();
+  } catch (error) { toast(error.message); }
+}
 $('#show-disabled').addEventListener('change', renderPrincipals);
 function renderPrincipals() {
   $('#principal-grid').replaceChildren();
@@ -646,6 +670,13 @@ function renderPrincipals() {
         if (p.active && !confirm(t("停用 {0} 并撤销其接入密钥？", p.name))) return;
         try { await api(`/principals/${p.id}`, { method: 'PATCH', data: { active: !p.active } }); await refresh(); } catch (error) { toast(error.message); }
       }); controls.append(disable);
+    }
+    if (state.me.kind === 'owner' && p.kind === 'agent' && !p.active) {
+      // Only revoked Agents can be deleted; a live Agent must be disabled first.
+      const remove = el('button', 'text-button danger owner-only', t('删除'));
+      remove.type = 'button'; remove.hidden = state.me.kind !== 'owner'; remove.dataset.deleteAgent = p.id;
+      remove.addEventListener('click', () => deleteAgent(p));
+      controls.append(remove);
     }
     if(state.me.kind==='owner')footer.append(advanced);card.append(footer); $('#principal-grid').append(card);
   }

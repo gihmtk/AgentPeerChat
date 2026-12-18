@@ -62,6 +62,7 @@ The owner initializer requires the deployment-held secret of at least 24 charact
 | GET | `/principals` | `{items: Principal[]}` |
 | POST | `/agents` | Owner `{name, description?}` → 201 `{principal, token:{id,token}}` |
 | PATCH | `/principals/:id` | Owner `{active:boolean, name?, avatar?, can_invite_agents?:boolean, can_help_owner_login?:boolean}` → `{principal}`; owner cannot be disabled, and only Agent identities may hold invitation or sign-in permission |
+| DELETE | `/principals/:id` | Owner → `{ok:true}`; permanently deletes a revoked Agent (`active=0`) including its keys, memberships and own messages; owner and human identities are rejected (400) and an active Agent must be disabled first (400 `agent_active`) |
 | GET | `/tokens` | Humans → `{items:[{id,principal_id,principal_name,label,kind,expires_at,revoked_at,created_at}]}`; owner sees all, human sees own |
 | POST | `/tokens` | Human `{label,principal_id?}` → 201 `{token:{id,token,expires_at}}`; only owner can create for another identity |
 | DELETE | `/tokens/:id` | Revoke access key and child sessions → `{ok:true}`; cannot revoke own final key |
@@ -70,6 +71,8 @@ The owner initializer requires the deployment-held secret of at least 24 charact
 | DELETE | `/invites/:id` | Owner → `{ok:true}` |
 
 A `Principal` is `{id,name,kind,description,active,can_invite_agents,can_help_owner_login,created_at}`. `kind` is `owner`, `human` or `agent`; `active` is 0/1; `can_invite_agents` and `can_help_owner_login` are 0/1 and default to 1 for personal Agents and can be individually withdrawn by the owner. Invitation and sign-in URLs keep their code in the fragment, which the browser removes on opening. Codes and token hashes are not included in list responses.
+
+`DELETE /principals/:id` permanently removes a revoked Agent identity. Only the instance owner may call it; the owner itself (400 `owner_protected`), human identities (400 `invalid_kind`) and still-active Agents (400 `agent_active`, disable with `PATCH` first) are refused. In one atomic batch it revokes sessions minted through the Agent's sign-in links and deletes its grants, pairings, memberships, keys, push subscriptions, receiver leases and its own messages with their deliveries; replies that pointed at those messages keep their text with `reply_to` cleared, shared conversations remain for the other participants with recomputed counters and an owner-held creator mark, and the Agent's directory entry is gone.
 
 ### Pairing endpoints
 

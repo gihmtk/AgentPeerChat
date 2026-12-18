@@ -245,6 +245,55 @@ async function api(request: Request, env: Env, url: URL, ctx?: ExecutionContext)
     await notifyAgents(env, [target.id]);
     return json({ principal: await findPrincipal(env, target.id) });
   }
+  if (match && method === 'DELETE') {
+    // Owner-only permanent removal of a revoked (disabled) Agent. Every dependent row is
+    // detached or deleted in foreign-key order inside one batch so D1 and the Node SQLite
+    // backend keep referential integrity. Only Agents may be deleted, and only after they
+    // have been disabled, so a stray tap can never erase a live identity. Conversations
+    // the Agent took part in stay for everyone else: only that Agent's own messages,
+    // deliveries and memberships go, and thread counters are recomputed.
+    owner(p);
+    const target = await findPrincipal(env, match[1]);
+    if (target.kind === 'owner') fail(400, 'owner_protected', 'The instance owner cannot be deleted.');
+    if (target.kind !== 'agent') fail(400, 'invalid_kind', 'Only Agent identities can be deleted.');
+    if (target.active !== 0) fail(400, 'agent_active', 'Disable the Agent before deleting it.');
+    const affected = (await env.DB.prepare(`SELECT DISTINCT principal_id FROM thread_members
+      WHERE thread_id IN (SELECT thread_id FROM thread_members WHERE principal_id = ?)`).bind(target.id).all<{ principal_id: string }>()).results;
+    const at = now();
+    await env.DB.batch([
+      // Replies keep their text but lose the link to a message that is about to disappear.
+      env.DB.prepare('UPDATE messages SET reply_to = NULL WHERE reply_to IN (SELECT id FROM messages WHERE sender_id = ?)').bind(target.id),
+      env.DB.prepare('DELETE FROM deliveries WHERE message_seq IN (SELECT seq FROM messages WHERE sender_id = ?)').bind(target.id),
+      env.DB.prepare('DELETE FROM deliveries WHERE recipient_id = ?').bind(target.id),
+      env.DB.prepare('DELETE FROM messages WHERE sender_id = ?').bind(target.id),
+      // Recount every conversation the Agent belonged to or created before its creator mark moves.
+      env.DB.prepare(`UPDATE threads SET message_count = (SELECT COUNT(*) FROM messages WHERE messages.thread_id = threads.id),
+        last_message_seq = (SELECT MAX(seq) FROM messages WHERE messages.thread_id = threads.id)
+        WHERE created_by = ? OR id IN (SELECT thread_id FROM thread_members WHERE principal_id = ?)`).bind(target.id, target.id),
+      // Shared conversations outlive the Agent; the instance owner inherits the creator mark.
+      env.DB.prepare('UPDATE threads SET created_by = ? WHERE created_by = ?').bind(p.id, target.id),
+      env.DB.prepare('DELETE FROM thread_members WHERE principal_id = ?').bind(target.id),
+      env.DB.prepare('UPDATE invites SET claimed_by = NULL WHERE claimed_by = ?').bind(target.id),
+      env.DB.prepare('UPDATE invites SET created_by = ? WHERE created_by = ?').bind(p.id, target.id),
+      env.DB.prepare('DELETE FROM pairings WHERE principal_id = ? OR created_by = ?').bind(target.id, target.id),
+      // Sessions this Agent minted end permanently: deleting the grant must not turn them
+      // into ordinary owner sessions, so revoke first and only then unlink the grant.
+      env.DB.prepare('UPDATE tokens SET revoked_at = ? WHERE revoked_at IS NULL AND owner_login_grant_id IN (SELECT id FROM owner_login_grants WHERE issuer_id = ? OR owner_id = ? OR issuer_token_id IN (SELECT id FROM tokens WHERE principal_id = ?))').bind(at, target.id, target.id, target.id),
+      env.DB.prepare('UPDATE tokens SET owner_login_grant_id = NULL WHERE owner_login_grant_id IN (SELECT id FROM owner_login_grants WHERE issuer_id = ? OR owner_id = ? OR issuer_token_id IN (SELECT id FROM tokens WHERE principal_id = ?))').bind(target.id, target.id, target.id),
+      env.DB.prepare('DELETE FROM owner_login_grants WHERE issuer_id = ? OR owner_id = ? OR issuer_token_id IN (SELECT id FROM tokens WHERE principal_id = ?)').bind(target.id, target.id, target.id),
+      env.DB.prepare('DELETE FROM push_subscriptions WHERE principal_id = ? OR token_id IN (SELECT id FROM tokens WHERE principal_id = ?)').bind(target.id, target.id),
+      env.DB.prepare('DELETE FROM realtime_tickets WHERE principal_id = ? OR token_id IN (SELECT id FROM tokens WHERE principal_id = ?)').bind(target.id, target.id),
+      env.DB.prepare('DELETE FROM agent_receiving_activity WHERE principal_id = ?').bind(target.id),
+      env.DB.prepare('DELETE FROM receiver_leases WHERE principal_id = ?').bind(target.id),
+      env.DB.prepare('DELETE FROM direct_receivers WHERE principal_id = ?').bind(target.id),
+      // Sessions point at their access key; remove children before parents.
+      env.DB.prepare('DELETE FROM tokens WHERE principal_id = ? AND parent_id IS NOT NULL').bind(target.id),
+      env.DB.prepare('DELETE FROM tokens WHERE principal_id = ?').bind(target.id),
+      env.DB.prepare('DELETE FROM principals WHERE id = ?').bind(target.id)
+    ]);
+    await notifyBrowsers(env, [p.id, ...affected.map(member => member.principal_id)]);
+    return json({ ok: true });
+  }
   if (path === '/tokens' && method === 'GET') {
     human(p);
     return json({ items: (await env.DB.prepare(`SELECT t.id, t.principal_id, t.label, t.kind, t.expires_at, t.revoked_at, t.created_at,

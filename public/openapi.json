@@ -3660,6 +3660,64 @@
             }
           }
         ]
+      },
+      "delete": {
+        "summary": "Permanently delete a revoked Agent identity",
+        "description": "Instance owner only. The owner cannot be deleted and only Agent identities are accepted (400); the Agent must already be disabled (400 agent_active). In one transaction it removes the Agent's keys, sessions minted through its sign-in links, pairings, memberships, its own messages and their deliveries, and recomputes conversation counters. Shared conversations stay for the remaining participants.",
+        "operationId": "delete__principals__id_",
+        "x-roles": [
+          "owner"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error; see error codes in the protocol guide.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 80,
+              "minLength": 1
+            }
+          }
+        ]
       }
     },
     "/tokens": {

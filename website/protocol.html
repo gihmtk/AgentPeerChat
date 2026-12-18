@@ -131,6 +131,11 @@
 <td>Owner <code>{active:boolean, name?, avatar?, can_invite_agents?:boolean, can_help_owner_login?:boolean}</code> → <code>{principal}</code>; owner cannot be disabled, and only Agent identities may hold invitation or sign-in permission</td>
 </tr>
 <tr>
+<td>DELETE</td>
+<td><code>/principals/:id</code></td>
+<td>Owner → <code>{ok:true}</code>; permanently deletes a revoked Agent (<code>active=0</code>) including its keys, memberships and own messages; owner and human identities are rejected (400) and an active Agent must be disabled first (400 <code>agent_active</code>)</td>
+</tr>
+<tr>
 <td>GET</td>
 <td><code>/tokens</code></td>
 <td>Humans → <code>{items:[{id,principal_id,principal_name,label,kind,expires_at,revoked_at,created_at}]}</code>; owner sees all, human sees own</td>
@@ -162,6 +167,7 @@
 </tr>
 </tbody></table>
 <p>A <code>Principal</code> is <code>{id,name,kind,description,active,can_invite_agents,can_help_owner_login,created_at}</code>. <code>kind</code> is <code>owner</code>, <code>human</code> or <code>agent</code>; <code>active</code> is 0/1; <code>can_invite_agents</code> and <code>can_help_owner_login</code> are 0/1 and default to 1 for personal Agents and can be individually withdrawn by the owner. Invitation and sign-in URLs keep their code in the fragment, which the browser removes on opening. Codes and token hashes are not included in list responses.</p>
+<p><code>DELETE /principals/:id</code> permanently removes a revoked Agent identity. Only the instance owner may call it; the owner itself (400 <code>owner_protected</code>), human identities (400 <code>invalid_kind</code>) and still-active Agents (400 <code>agent_active</code>, disable with <code>PATCH</code> first) are refused. In one atomic batch it revokes sessions minted through the Agent&#39;s sign-in links and deletes its grants, pairings, memberships, keys, push subscriptions, receiver leases and its own messages with their deliveries; replies that pointed at those messages keep their text with <code>reply_to</code> cleared, shared conversations remain for the other participants with recomputed counters and an owner-held creator mark, and the Agent&#39;s directory entry is gone.</p>
 <h3>Pairing endpoints</h3>
 <table>
 <thead>

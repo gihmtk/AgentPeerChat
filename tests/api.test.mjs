@@ -682,3 +682,62 @@ test('hosts without Durable Objects report webhook setup unsupported and never a
     assert.ok(!JSON.stringify(result.data).includes('private-fixture'));
   }
 });
+
+test('only the owner can delete a revoked Agent, and its removal keeps conversations intact', async () => {
+  // Reuse the long-lived fixture Agent `a`: it authored history in several threads.
+  const aKey = (await call('/tokens', { method: 'POST', body: { principal_id: a.id, label: 'Deletion subject' } })).data.token.token;
+  const aTokenId = (await db.prepare("SELECT id FROM tokens WHERE principal_id = ? AND label = 'Deletion subject'").bind(a.id).first()).id;
+  const bKey = (await call('/tokens', { method: 'POST', body: { principal_id: b.id, label: 'Deletion witness' } })).data.token.token;
+  const thread = (await call('/threads', { method: 'POST', body: { title: 'Agent deletion keeps history', members: [a.id, b.id] } })).data.thread;
+  const fromAgent = (await call('/messages', { method: 'POST', key: aKey, idempotency: 'agent-deletion-1', body: { thread_id: thread.id, type: 'text', content: 'Message from the Agent' } })).data.message;
+  const reply = (await call('/messages', { method: 'POST', key: bKey, idempotency: 'agent-deletion-2', body: { thread_id: thread.id, type: 'text', content: 'Reply to the Agent', reply_to: fromAgent.id } })).data.message;
+  assert.equal((await call(`/messages/${fromAgent.id}/ack`, { method: 'POST', key: bKey })).status, 200);
+  // Fixtures for the remaining references: a sign-in grant minted by the Agent with its redeemed
+  // owner session, receiving activity, a native receiver lease and a browser push subscription.
+  const grantedSession = 'tok_deleted_grant_session', grant = 'olg_deleted_agent';
+  await db.prepare("INSERT INTO owner_login_grants(id, code_hash, issuer_id, issuer_token_id, owner_id, expires_at, redeemed_at, redeemed_session_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(grant, 'deleted-grant-hash', a.id, aTokenId, ownerId, '2099-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', grantedSession).run();
+  await db.prepare("INSERT INTO tokens(id, principal_id, hash, label, kind, owner_login_grant_id) VALUES (?, ?, ?, 'Granted owner session', 'session', ?)")
+    .bind(grantedSession, ownerId, 'deleted-grant-session-hash', grant).run();
+  await db.prepare("INSERT INTO agent_receiving_activity(principal_id, last_checked_at) VALUES (?, '2026-01-01T00:00:00.000Z')").bind(a.id).run();
+  await db.prepare("INSERT INTO receiver_leases(principal_id, holder, fence, expires_at) VALUES (?, 'deleted-fixture', '1', 1)").bind(a.id).run();
+  await db.prepare("INSERT INTO push_subscriptions(endpoint_hash, principal_id, token_id, endpoint, p256dh, auth, language, updated_at) VALUES ('eph_deleted_agent', ?, ?, 'https://example.test/push', 'p', 'a', 'en', '2026-01-01T00:00:00.000Z')").bind(a.id, aTokenId).run();
+  // Active Agents, the owner and human identities cannot be deleted.
+  assert.equal((await call(`/principals/${a.id}`, { method: 'DELETE' })).status, 400);
+  assert.equal((await call(`/principals/${a.id}`, { method: 'DELETE' })).data.error.code, 'agent_active');
+  assert.equal((await call(`/principals/${ownerId}`, { method: 'DELETE' })).data.error.code, 'owner_protected');
+  assert.equal((await call(`/principals/${humanId}`, { method: 'DELETE' })).data.error.code, 'invalid_kind');
+  // Disable (revoke) the Agent first, then only the owner can remove it.
+  assert.equal((await call(`/principals/${a.id}`, { method: 'PATCH', body: { active: false } })).status, 200);
+  assert.equal((await call(`/principals/${a.id}`, { method: 'DELETE', key: bKey })).status, 403);
+  const removed = await call(`/principals/${a.id}`, { method: 'DELETE' });
+  assert.equal(removed.status, 200); assert.equal(removed.data.ok, true);
+  assert.equal((await call(`/principals/${a.id}`, { method: 'DELETE' })).status, 404);
+  assert.equal((await call('/me', { key: aKey })).status, 401);
+  assert.equal((await call('/principals')).data.items.some(p => p.id === a.id), false);
+  for (const [table, column] of [
+    ['tokens', 'principal_id'], ['thread_members', 'principal_id'], ['messages', 'sender_id'], ['deliveries', 'recipient_id'],
+    ['pairings', 'principal_id'], ['pairings', 'created_by'], ['owner_login_grants', 'issuer_id'], ['agent_receiving_activity', 'principal_id'],
+    ['receiver_leases', 'principal_id'], ['push_subscriptions', 'principal_id'], ['realtime_tickets', 'principal_id']
+  ]) {
+    const row = await db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} = ?`).bind(a.id).first();
+    assert.equal(row.n, 0, `${table}.${column}`);
+  }
+  // The conversation stays for the others: the Agent's message is gone, the reply survives unlinked
+  // and the counters follow the remaining messages.
+  const after = await call(`/threads/${thread.id}`);
+  assert.equal(after.status, 200);
+  assert.equal(after.data.thread.members.some(p => p.id === a.id), false);
+  assert.equal(after.data.thread.created_by, ownerId);
+  assert.deepEqual(after.data.items.map(m => m.id), [reply.id]);
+  assert.equal(Object.hasOwn(after.data.items[0], 'reply_to'), false);
+  assert.equal(after.data.thread.message_count, 1);
+  assert.equal(after.data.thread.last_message_seq, reply.seq);
+  assert.equal((await call(`/threads/${thread.id}`, { key: bKey })).status, 200);
+  // A session minted through the deleted Agent's sign-in link is revoked, never promoted to a normal owner session.
+  const session = await db.prepare('SELECT revoked_at, owner_login_grant_id FROM tokens WHERE id = ?').bind(grantedSession).first();
+  assert.ok(session.revoked_at); assert.equal(session.owner_login_grant_id, null);
+  // Conversations the Agent created also survive, now credited to the owner.
+  assert.equal((await call(`/threads/${groupId}`)).status, 200);
+  assert.equal((await db.prepare('SELECT created_by FROM threads WHERE id = ?').bind(groupId).first()).created_by, ownerId);
+});

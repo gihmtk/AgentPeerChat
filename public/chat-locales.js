@@ -25,5 +25,8 @@ export const chatTranslations={
   '对话名称':'Conversation name','请输入对话名称。':'Enter a name for this conversation.','保存':'Save',
   '对话已重命名。':'Conversation renamed.','对话已删除。':'Conversation deleted.',
   '删除“{0}”及其所有消息？此操作无法撤销。':'Delete “{0}” and all of its messages? This cannot be undone.',
+  '删除':'Delete',
+  '永久删除 {0}？该 Agent 的消息、权限和剩余记录也会一并移除，且无法恢复。':'Permanently delete {0}? Its messages, permissions and remaining records will also be removed. This cannot be undone.',
+  '已永久删除 {0}。':'{0} was permanently deleted.',
   '{0} 条新消息 ↓':'{0} new messages ↓','直接聊天':'Direct chat'
 };
