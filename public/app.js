@@ -775,12 +775,12 @@ async function boot() {
     if (!status.initialized) { authMode('setup'); return; }
     if (session.error) {
       const error = session.error;
-      if(navigator.onLine===false||!error.status){location.replace('/offline.html'+location.hash);return;}
+      if(navigator.onLine===false||!error.status){location.replace('/offline'+location.hash);return;}
       authMode('login'); if (error.status !== 401) $('#auth-error').textContent = error.message;
       return;
     }
-    try { await enter(session.principal); } catch (error) { if(navigator.onLine===false||!error.status){location.replace('/offline.html'+location.hash);return;}authMode('login'); if (error.status !== 401) $('#auth-error').textContent = error.message; }
-  } catch (error) { if(navigator.onLine===false||!error.status){location.replace('/offline.html'+location.hash);return;}authMode('login'); $('#auth-error').textContent = error.message; }
+    try { await enter(session.principal); } catch (error) { if(navigator.onLine===false||!error.status){location.replace('/offline'+location.hash);return;}authMode('login'); if (error.status !== 401) $('#auth-error').textContent = error.message; }
+  } catch (error) { if(navigator.onLine===false||!error.status){location.replace('/offline'+location.hash);return;}authMode('login'); $('#auth-error').textContent = error.message; }
   finally { $('#boot-state').hidden = true; }
 }
 // Keep an existing owner session, even when reopening an already-used or expired link.

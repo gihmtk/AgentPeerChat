@@ -10,17 +10,17 @@ self.addEventListener('fetch',event=>{
   if(url.pathname==='/'||url.pathname==='/index.html'){
    event.respondWith((async()=>{
     const cache=await caches.open(PWA_CACHE);
-    const cached=await cache.match('/index.html');
-    const network=fetch('/index.html',{cache:'no-store'}).then(async response=>{
-     if(response.ok)await cache.put('/index.html',response.clone());
+    const cached=await cache.match('/');
+    const network=fetch('/',{cache:'no-store'}).then(async response=>{
+     if(response.ok)await cache.put('/',response.clone());
      return response;
     }).catch(()=>null);
     if(cached){event.waitUntil(network);return cached;}
-    return (await network)||cache.match('/offline.html');
+    return (await network)||cache.match('/offline');
    })());
    return;
   }
-  event.respondWith((async()=>{try{return await fetch(request,{cache:'no-store',signal:AbortSignal.timeout(4000)});}catch(error){const cache=await caches.open(PWA_CACHE);return cache.match('/offline.html');}})());return;
+  event.respondWith((async()=>{try{return await fetch(request,{cache:'no-store',signal:AbortSignal.timeout(4000)});}catch(error){const cache=await caches.open(PWA_CACHE);return cache.match('/offline');}})());return;
  }
  if(PWA_ASSETS.includes(url.pathname))event.respondWith((async()=>{const cache=await caches.open(PWA_CACHE);return(await cache.match(url.pathname))||fetch(request);})());
 });
