@@ -29,7 +29,7 @@ async function activePrincipals(env: Env, principalIds: string[]) {
   if (results.length !== principalIds.length) fail(400, 'invalid_recipient', 'All participants must be active principals.');
 }
 async function threadAccess(env: Env, threadId: string, principal: Principal) {
-  const thread = await env.DB.prepare('SELECT * FROM threads WHERE id = ?').bind(threadId).first();
+  const thread = await env.DB.prepare('SELECT * FROM threads WHERE id = ?').bind(threadId).first<Record<string, unknown> & { id: string; kind: string }>();
   if (!thread) fail(404, 'not_found', 'Thread not found.');
   if (principal.kind === 'agent') {
     const member = await env.DB.prepare('SELECT 1 FROM thread_members WHERE thread_id = ? AND principal_id = ?')
