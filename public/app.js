@@ -13,21 +13,32 @@ import { createReceivingPage } from './receiving-status.js';
 initLanguage();
 const $ = selector => document.querySelector(selector);
 const appBase = document.querySelector('meta[name="agentpeerchat-base"]')?.content ?? document.querySelector('meta[name="agentgram-base"]')?.content ?? '';
-const state = { me: null, principals: [], threads: [], selected: null, messages: [], members: [], cursor: '0', view: 'conversations', authMode: 'login', modalAction: null, secretOpen: false, inspector: false, chatFilter: 'all', currentThread: null, inviteCode: null, pendingThread: null, pendingWakeAgent: null, wakeNavigation: 0, receiptCounts: new Map(), receivingCheckedAt: 0, presence: new Map(), presenceAt: 0, presenceAttempt: 0 };
+const state = { me: null, principals: [], threads: [], selected: null, messages: [], members: [], cursor: '0', view: 'conversations', authMode: 'login', modalAction: null, secretOpen: false, inspector: false, chatFilter: 'all', currentThread: null, inviteCode: null, pendingThread: null, pendingWakeAgent: null, wakeNavigation: 0, receiptCounts: new Map(), receivingCheckedAt: 0, presence: new Map(), presenceAt: 0, presenceAttempt: 0, forceScroll: false, unseen: 0 };
 const el = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; };
 const avatarColors = ['#a45767', '#547767', '#526c9c', '#7861a0', '#916c43', '#477e85'];
 function colorAvatar(node, name) { node.style.background = avatarColors[Array.from(name).reduce((n, c) => n + c.codePointAt(0), 0) % avatarColors.length]; }
 function toggleMenu(open) { const wasOpen = !$('#main-menu').hidden; $('#main-menu').hidden = !open; $('#menu-backdrop').hidden = !open; $('#menu-toggle').setAttribute('aria-expanded', String(open)); if (open) $('#main-menu [data-view]').focus(); else if (wasOpen) $('#menu-toggle').focus(); }
 $('#menu-toggle').addEventListener('click', () => toggleMenu($('#main-menu').hidden));
 $('#menu-backdrop').addEventListener('click', () => toggleMenu(false));
-document.addEventListener('keydown', event => { if (event.key === 'Escape') { if (!$('#main-menu').hidden) toggleMenu(false); if (state.inspector) { state.inspector = false; renderMembers(); } } });
-$('#chat-back').addEventListener('click', () => { $('#conversations').classList.remove('chat-open'); state.inspector = false; renderMembers(); });
+document.addEventListener('keydown', event => { if (event.key === 'Escape') { if (!$('#main-menu').hidden) toggleMenu(false); if (!$('#thread-menu').hidden) closeThreadMenu(true); if (state.inspector) { state.inspector = false; renderMembers(); } } });
+$('#chat-back').addEventListener('click', () => { closeThreadMenu(); $('#conversations').classList.remove('chat-open'); state.inspector = false; renderMembers(); });
+// Owner-only conversation actions live in one compact overflow menu so the header title keeps
+// its room on phones and every action keeps a 44px touch target.
+function closeThreadMenu(restoreFocus = false) { const menu = $('#thread-menu'), toggle = $('#thread-menu-toggle'); if (!menu || menu.hidden) return; menu.hidden = true; toggle.setAttribute('aria-expanded', 'false'); if (restoreFocus) toggle.focus(); }
+function toggleThreadMenu() {
+  const menu = $('#thread-menu'), toggle = $('#thread-menu-toggle'), open = menu.hidden;
+  if (open && toggle.hidden) return;
+  menu.hidden = !open; toggle.setAttribute('aria-expanded', String(open));
+  if (open) menu.querySelector('[role=menuitem]:not([hidden])')?.focus();
+}
+$('#thread-menu-toggle').addEventListener('click', event => { event.stopPropagation(); toggleThreadMenu(); });
+document.addEventListener('pointerdown', event => { const menu = $('#thread-menu'), toggle = $('#thread-menu-toggle'); if (!menu.hidden && !menu.contains(event.target) && !toggle.contains(event.target)) closeThreadMenu(); });
 const humanName = id => state.principals.find(p => p.id === id)?.name ?? id;
 const time = value => new Date(value).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' });
 const date = value => new Date(value).toLocaleDateString(getLocale(), { month: 'short', day: 'numeric' });
 const composer=createComposer({input:$('#message-text'),form:$('#compose-form'),popup:$('#mention-menu'),mentionButton:$('#mention-button'),replyBar:$('#reply-bar'),replyName:$('#reply-name'),replyText:$('#reply-text'),cancelReply:$('#cancel-reply'),feedback:$('#compose-feedback'),counter:$('#compose-counter'),getMembers:()=>state.members,getMe:()=>state.me,onSubmit:sendMessage});
-$('#jump-latest').addEventListener('click',()=>{const list=$('#message-list');list.scrollTop=list.scrollHeight;$('#jump-latest').hidden=true;});
-$('#message-list').addEventListener('scroll',()=>{const list=$('#message-list');if(list.scrollHeight-list.scrollTop-list.clientHeight<100)$('#jump-latest').hidden=true;});
+$('#jump-latest').addEventListener('click',()=>{const list=$('#message-list');list.scrollTop=list.scrollHeight;$('#jump-latest').hidden=true;state.unseen=0;});
+$('#message-list').addEventListener('scroll',()=>{const list=$('#message-list');if(list.scrollHeight-list.scrollTop-list.clientHeight<100){$('#jump-latest').hidden=true;state.unseen=0;}});
 $('#show-archived').addEventListener('change',renderThreads);
 
 function toast(message) { $('#toast').textContent = message; $('#toast').hidden = false; clearTimeout(toast.timer); toast.timer = setTimeout(() => { $('#toast').hidden = true; }, 4500); }
@@ -266,15 +277,20 @@ function renderThreads() {
     const copy = el('div', 'thread-copy');
     const last = thread.last_message;
     const preview = !last ? t("还没有消息") : last.type === 'text' ? last.content : last.type === 'artifact' ? `↗ ${last.content.name ?? 'Deliverable'}` : last.type === 'json' ? t("内容") : last.content;
-    copy.append(el('strong', '', chatName(thread,state.me.id)), el('small', '', last ? `${humanName(last.sender_id)}: ${preview}` : preview));
+    const previewLine = el('small');
+    if (last) previewLine.append(el('span', 'thread-sender', `${humanName(last.sender_id)}: `), document.createTextNode(preview)); else previewLine.textContent = preview;
+    const people = threadPeople(thread);
+    const kindLabel = thread.kind === 'direct' ? t('Direct chat') : `${t('Group chat')} · ${t('{0} 位成员', people.length)}`;
+    copy.append(el('strong', '', chatName(thread,state.me.id)), previewLine);
     const avatar = conversationAvatar(thread);
-    const kind = el('span', 'conversation-kind', thread.kind === 'direct' ? t('Direct chat') : t('Group chat'));
+    const kind = el('span', 'conversation-kind', kindLabel);
     copy.prepend(kind);
     button.append(avatar, copy, el('time', '', last?.created_at ? time(last.created_at) : date(thread.created_at))); const unread=notifications.unread(thread.id);if(unread){button.classList.add('has-unread');button.append(el('span','unread-count',unread>99?'99+':String(unread)));}
     button.addEventListener('click', () => selectThread(thread.id)); $('#thread-list').append(button);
   }
 }
 async function selectThread(threadId) {
+  closeThreadMenu(); state.unseen = 0; $('#jump-latest').hidden = true;
   $('#conversations').classList.add('chat-open');
   composer.select(threadId); $('#jump-latest').hidden=true;
   try{localStorage.setItem('agentpeerchat.last-thread.'+state.me.id,threadId);}catch{}
@@ -293,6 +309,11 @@ async function loadMessages(forceScroll = false) {
   $('#chat-members').textContent = conversationSubtitle(result.last.thread);
   $('#chat-avatar').replaceChildren(...conversationAvatar(result.last.thread).childNodes); $('#chat-avatar').className = conversationAvatar(result.last.thread).className;
   state.members = result.last.thread.members; state.currentThread = result.last.thread;
+  const currentThread = state.currentThread, isOwner = state.me.kind === 'owner';
+  $('#thread-menu-toggle').hidden = !isOwner;
+  $('#rename-thread').hidden = !isOwner || currentThread.kind === 'direct';
+  $('#delete-thread').hidden = !isOwner;
+  closeThreadMenu();
   const observing = result.last.thread.kind === 'direct' && !state.members.some(p => p.id === state.me.id);
   $('#observe-actions').hidden = !observing; $('#compose-form').hidden = observing;
   $('#message-text').disabled = observing; $('#send-button').disabled = observing;
@@ -302,9 +323,10 @@ async function loadMessages(forceScroll = false) {
   $('#add-members').hidden = result.last.thread.kind === 'direct';
   notifications.read(result.last.thread,{force:forceScroll});renderThreads();
   renderMembers();renderChatPresence();
-  if (result.items.length || forceScroll) {
+  const scrollToLatest = forceScroll || state.forceScroll; state.forceScroll = false;
+  if (result.items.length || scrollToLatest) {
     state.messages.push(...result.items); state.cursor = result.next_cursor;
-    renderMessages(forceScroll);
+    renderMessages(scrollToLatest);
   }
   // Receipt labels update in the background; messages are already shown.
   void loadActivity(threadId).catch(() => {});
@@ -332,6 +354,13 @@ function renderMembers() {
     summary.append(el('strong', '', p.name), p.kind==='agent'?presenceBadge(p):el('small','',p.kind==='owner'?t('拥有者'):t('联系人')));
     row.append(personAvatar(p), summary);
     if (!p.active) row.append(el('span', 'badge off', 'OFF'));
+    // A revoked Agent stays visible in history only until the owner removes it for good.
+    if (state.me.kind === 'owner' && p.kind === 'agent' && !p.active) {
+      const remove = el('button', 'text-button danger owner-only', t('删除'));
+      remove.type = 'button'; remove.hidden = state.me.kind !== 'owner'; remove.dataset.deleteAgent = p.id;
+      remove.addEventListener('click', () => deleteAgent(p));
+      row.append(remove);
+    }
     $('#inspector-member-list').append(row);
   }
 }
@@ -369,6 +398,55 @@ $('#add-members').addEventListener('click', () => {
   const wrapper = el('div', 'check-list');
   for (const p of choices) { const label = el('label'), input = el('input'); input.type = 'checkbox'; input.name = 'members'; input.value = p.id; label.append(input, document.createTextNode(`${p.name} · ${p.kind}`)); wrapper.append(label); }
   $('#modal-fields').append(wrapper); $('#modal-submit').textContent = t("Add participants");
+});
+function sortedThreads(threads) { return [...threads].sort((a,b)=>(a.kind==='group'?0:1)-(b.kind==='group'?0:1)||(b.last_message_seq??0)-(a.last_message_seq??0)); }
+$('#rename-thread').addEventListener('click', () => {
+  closeThreadMenu();
+  const thread = state.currentThread, me = state.me;
+  if (!thread || !me || me.kind !== 'owner' || thread.kind === 'direct') return;
+  openModal(t('重命名对话'), t('为这段对话起个大家都能认出的名字。'), async data => {
+    const title = String(data.get('title') || '').trim();
+    if (!title) throw new Error(t('请输入对话名称。'));
+    const result = await api(`/threads/${thread.id}`, { method: 'PATCH', data: { title } });
+    closeModal();
+    if (state.currentThread?.id === thread.id) {
+      state.currentThread = { ...state.currentThread, title: result.thread.title };
+      $('#chat-title').textContent = chatName(state.currentThread, state.me.id);
+      composer.context(state.currentThread, !$('#compose-form').hidden);
+    }
+    await refresh();
+    toast(t('对话已重命名。'));
+  });
+  const input = field(t('对话名称'), 'title', t('例如：项目讨论'));
+  input.value = thread.title; input.maxLength = 120;
+  $('#modal-submit').textContent = t('保存');
+});
+$('#delete-thread').addEventListener('click', async () => {
+  closeThreadMenu();
+  const thread = state.currentThread, me = state.me;
+  if (!thread || !me || me.kind !== 'owner') return;
+  const name = chatName(thread, me.id);
+  if (!confirm(t('删除“{0}”及其所有消息？此操作无法撤销。', name))) return;
+  const threadId = thread.id, wasSelected = state.selected === threadId;
+  try { await api(`/threads/${threadId}`, { method: 'DELETE' }); }
+  catch (error) { if (error.status !== 404) { toast(error.message); return; } }
+  state.threads = state.threads.filter(item => item.id !== threadId);
+  try { if (localStorage.getItem('agentpeerchat.last-thread.' + me.id) === threadId) localStorage.removeItem('agentpeerchat.last-thread.' + me.id); } catch {}
+  if (wasSelected) {
+    state.selected = null; state.currentThread = null; state.messages = []; state.members = []; state.cursor = '0'; state.receiptCounts.clear(); state.forceScroll = false; state.unseen = 0;
+    composer.forget(threadId); composer.reset();
+    $('#chat-active').hidden = true; $('#chat-empty').hidden = false; $('#chat-title').textContent = ''; $('#chat-members').textContent = '';
+    $('#conversations').classList.remove('chat-open');
+    history.replaceState(null, '', location.pathname + location.search);
+    $('#jump-latest').hidden = true;
+  }
+  await refresh();
+  if (wasSelected && state.me === me && window.matchMedia('(min-width: 801px)').matches) {
+    // On desktop keep a conversation open; phones return to the refreshed list.
+    const next = sortedThreads(state.threads).find(item => $('#show-archived').checked || !archivedConversation(item, state.principals));
+    if (next) await selectThread(next.id);
+  }
+  toast(t('对话已删除。'));
 });
 function receiptLabel(messageId) {
   const counts=state.receiptCounts.get(messageId);
@@ -409,7 +487,8 @@ function renderMessages(forceScroll=false) {
     const footer=el('div','message-id'),receipt=el('button','receipt-button',receiptLabel(message.id));receipt.type='button';receipt.setAttribute('aria-label',t('Message details'));receipt.addEventListener('click',()=>messageReceipts(message));footer.append(receipt);body.append(footer);
     const actions=el('div','message-actions'),reply=el('button','message-action',t('Reply')),copy=el('button','message-action',t('Copy'));reply.type=copy.type='button';reply.disabled=$('#compose-form').hidden;reply.setAttribute('aria-label',t('Reply to {0}',name));reply.addEventListener('click',()=>composer.reply(message));copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(typeof message.content==='string'?message.content:JSON.stringify(message.content,null,2));toast(t('Message copied'));}catch{toast(t('Could not copy this message'));}});actions.append(reply,copy);article.append(body,actions);list.append(article);previous=message;
   }
-  if(atBottom||forceScroll){list.scrollTop=list.scrollHeight;$('#jump-latest').hidden=true;}else{list.scrollTop=scroll;if(state.messages.length>previousCount)$('#jump-latest').hidden=false;}
+  if(atBottom||forceScroll){list.scrollTop=list.scrollHeight;$('#jump-latest').hidden=true;state.unseen=0;}
+  else{list.scrollTop=scroll;if(state.messages.length>previousCount){state.unseen+=state.messages.length-previousCount;$('#jump-latest').textContent=t('{0} 条新消息 ↓',state.unseen);$('#jump-latest').hidden=false;}}
 }
 async function sendMessage() {
   const threadId=state.selected,content=$('#message-text').value,payload=composer.payload();
@@ -420,6 +499,7 @@ async function sendMessage() {
   try{
     await api('/messages',{method:'POST',data:{thread_id:threadId,type:'text',content,...payload},key:$('#compose-form').dataset.pendingKey});
     if(state.selected===threadId&&$('#message-text').value===content&&JSON.stringify(composer.payload())===JSON.stringify(payload)){composer.sent();$('#compose-form').dataset.pendingSignature='';}
+    if(state.selected===threadId)state.forceScroll=true;
     await refresh();
   }catch(error){if(state.selected===threadId)$('#compose-error').textContent=error.message;else toast(error.message);}
   finally{composer.busy(false);}
@@ -514,6 +594,23 @@ function editPrincipal(p){
   openModal(t('Edit profile'),'',async data=>{await api(`/principals/${p.id}`,{method:'PATCH',data:{name:data.get('name'),avatar:avatar()}});closeModal();await refresh();});
   const name=field(t('Name'),'name');name.value=p.name;name.maxLength=80;avatar=avatarPicker(p.avatar,name);$('#modal-submit').textContent=t('Save');
 }
+// Permanently remove a revoked (disabled) Agent identity. The server re-checks that the
+// caller is the owner and that the Agent is disabled before it deletes anything.
+async function deleteAgent(p) {
+  if (!confirm(t('永久删除 {0}？该 Agent 的消息、权限和剩余记录也会一并移除，且无法恢复。', p.name))) return;
+  try { await api(`/principals/${p.id}`, { method: 'DELETE' }); }
+  catch (error) { if (error.status !== 404) { toast(error.message); return; } }
+  // An open conversation that included this Agent must drop its removed messages too.
+  const reloadThread = state.selected && state.members.some(item => item.id === p.id) ? state.selected : null;
+  state.principals = state.principals.filter(item => item.id !== p.id);
+  state.members = state.members.filter(item => item.id !== p.id);
+  renderPrincipals(); renderMembers();
+  toast(t('已永久删除 {0}。', p.name));
+  try {
+    if (reloadThread) await selectThread(reloadThread);
+    await refresh();
+  } catch (error) { toast(error.message); }
+}
 $('#show-disabled').addEventListener('change', renderPrincipals);
 function renderPrincipals() {
   $('#principal-grid').replaceChildren();
@@ -575,6 +672,13 @@ function renderPrincipals() {
         if (p.active && !confirm(t("停用 {0} 并撤销其接入密钥？", p.name))) return;
         try { await api(`/principals/${p.id}`, { method: 'PATCH', data: { active: !p.active } }); await refresh(); } catch (error) { toast(error.message); }
       }); controls.append(disable);
+    }
+    if (state.me.kind === 'owner' && p.kind === 'agent' && !p.active) {
+      // Only revoked Agents can be deleted; a live Agent must be disabled first.
+      const remove = el('button', 'text-button danger owner-only', t('删除'));
+      remove.type = 'button'; remove.hidden = state.me.kind !== 'owner'; remove.dataset.deleteAgent = p.id;
+      remove.addEventListener('click', () => deleteAgent(p));
+      controls.append(remove);
     }
     if(state.me.kind==='owner')footer.append(advanced);card.append(footer); $('#principal-grid').append(card);
   }
@@ -786,7 +890,9 @@ function conversationAvatar(thread) {
   return avatar;
 }
 function conversationSubtitle(thread) {
-  return `${thread.kind === 'direct' ? t('Direct chat') : t('Group chat')} · ${threadPeople(thread).map(p => p.name).join(', ')}`;
+  const people = threadPeople(thread), names = people.map(p => p.name).join(', ');
+  if (thread.kind === 'direct') return `${t('Direct chat')} · ${names}`;
+  return `${t('Group chat')} · ${t('{0} 位成员', people.length)} · ${names}`;
 }
 
 

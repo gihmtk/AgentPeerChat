@@ -1,5 +1,5 @@
 /* AgentPeerChat workspace: one palette, three surface levels, continuous conversations. */
-:root{color-scheme:dark;--ink:#f2f3f5;--muted:#a4a8b2;--line:#34363c;--paper:#313338;--accent:#8691f7;--green:#273d36;--white:#fff;--base:#1e1f22;--sidebar:#2b2d31;--raised:#383a40;--hover:#35373e;--selection:#404249;--topbar-height:52px;font-family:"Segoe UI",ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,sans-serif;font-size:14px;background:var(--base);color:var(--ink)}
+:root{color-scheme:light dark;--ink:#f2f3f5;--muted:#a4a8b2;--line:#34363c;--paper:#313338;--accent:#8691f7;--green:#273d36;--white:#fff;--base:#1e1f22;--sidebar:#2b2d31;--raised:#383a40;--hover:#35373e;--selection:#404249;--topbar-height:52px;font-family:"Segoe UI",ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,sans-serif;font-size:14px;background:var(--base);color:var(--ink)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--base)}
 body:has(.app-topbar){padding-top:var(--topbar-height)}
@@ -437,3 +437,84 @@ dialog form>p{color:var(--muted);font-size:12px;line-height:1.8;margin-top:10px}
 }
 
 #chat-receiving{display:block;font-size:12px;color:var(--muted);white-space:normal;overflow-wrap:anywhere;line-height:1.4;margin-top:4px}#chat-receiving:empty{display:none}#chat-receiving.receiver-warning{color:#e5b56d}
+
+/* Light palette: applied automatically when the device prefers light. The dark design above stays the default. */
+@media(prefers-color-scheme:light){
+:root{--ink:#1c1e27;--muted:#5e6375;--line:#d6d9e4;--paper:#ffffff;--accent:#4351c9;--green:#e1f0e7;--base:#eef0f6;--sidebar:#f6f7fb;--raised:#e9ecf4;--hover:#e8ebf4;--selection:#dfe4f4}
+.error{color:#c0363d}
+.primary{background:#4c5ad0}
+.primary:hover{background:#4654c4}
+.secondary:hover{background:#dde1ec}
+input,textarea,select{border:1px solid #c3c7d4}
+input::placeholder,textarea::placeholder{color:#6b7185}
+.app-topbar{border-bottom:1px solid #d4d7e2}
+.workspace-nav{border-right:1px solid #d4d7e2}
+.space-button{color:#4a4e60}
+.space-button.active:before{background:#4351c9}
+.space-home{background:#dfe3ef}
+.nav-tooltip{background:#ffffff;border:1px solid #d4d7e2;color:var(--ink);box-shadow:0 6px 18px #1c203322}
+.menu-backdrop{background:#1c203366}
+.rail{background:var(--sidebar);border:1px solid #d4d7e2;box-shadow:0 16px 48px #1c203322}
+.count{background:#4a58cd;color:#fff}
+.thread-panel{border-right:1px solid #dde0ea}
+.workspace-heading{border-bottom:1px solid #e3e6ee}
+.search svg{color:#6f7487}
+.search input:focus{border-color:#5b68d6}
+.list-heading{color:#4d5264}
+#sync-state{color:#6a6f82}
+.sync-warning{color:#9a5b00!important}
+.thread-list{scrollbar-color:#b9bfd0 transparent}
+.thread-copy small{color:#5e6375}
+.conversation-kind{color:#5b6078}
+.thread-item time{color:#6a7085}
+.panel-footer{color:#5e6375;background:#f0f2f8}
+.instance-glyph{color:#4d5264}
+.pairing-requests{background:#e9edf9}
+.avatar-more{background:#4a58cd;color:#fff}
+.chat-header{border-bottom:1px solid #dfe2ec}
+.message-list{scrollbar-color:#b9bfd0 transparent}
+.date-separator:before,.date-separator:after{background:#d6d9e4}
+.date-separator span{color:#5b6076}
+.message:hover{background:#f3f5fa}
+.message.mine{background:#eef1fb;border-left:2px solid #5a68d8}
+.bubble{color:#23252f}
+.message-meta strong{color:#1f2440}
+.agent-label{background:#e0e5fb;color:#2b3a8f}
+.message-target{color:#5b6175}
+.message-meta time{color:#6a6f83}
+.receipt-button{color:#656b80}
+.message.spotlight{background:#e6eafb}
+.structured-message,.artifact-message{background:#f5f6fb;border:1px solid #d3d7e4;border-left:3px solid #6674d6}
+.artifact-message>a{color:#3d4bc2}
+.composer:focus-within{border-color:#6e7cdb}
+.compose-icon{color:#5e6377}
+.composer textarea::placeholder{color:#6b7185}
+.observe-actions{background:#eef1fb;border:1px solid #cfd5ea}
+.observe-actions span{color:#414866}
+.empty-brand{background:#eceef6;border:1px solid #d3d7e4}
+.empty-facts{border-top:1px solid #d6d9e4}
+.thread-inspector{border-left:1px solid #dde0ea}
+.thread-inspector>header{border-bottom:1px solid #e3e6ee}
+.activity-card .text-button{color:#3f4dc4}
+.badge{border:1px solid #b9d6c8;color:#256b4c}
+.badge.off{color:#7c5a4e;border-color:#d3b3ae}
+.principal-card{border:1px solid #dfe2ec}
+.principal-card:hover{border-color:#aab2d0}
+.invite-permission{border:1px solid #cfd3e0;background:var(--base)}
+dialog{border:1px solid #d3d7e4;background:#ffffff;box-shadow:0 24px 80px #1c203333}
+dialog::backdrop{background:#1c203366}
+.schedule-notice{background:#fdf3dd;border:1px solid #e4c98d;color:#6b4b12}
+#toast{border:1px solid #cfd4e6;background:#ffffff;color:#1c1e27;box-shadow:0 8px 28px #1c203326}
+.welcome-story{background:#eef0f8;border-right:1px solid #d6d9e4}
+.welcome-story>.eyebrow{color:#4a58c8}
+.welcome-story>p{color:#4f5468}
+.welcome-example{border:1px solid #d3d7e4}
+.example-heading{color:#5a6080;border-bottom:1px solid #d6d9e4}
+.example-message strong{color:#242a48}
+.example-message p{color:#3f4457}
+.welcome-values span:before{color:#3f8b5f}
+.setup-help{border:1px solid #d3d7e4}
+.invite-command{color:#232a45}
+#chat-receiving.receiver-warning{color:#9a5b00}
+}
+@media(max-width:1279px) and (prefers-color-scheme:light){.thread-inspector{box-shadow:-12px 0 40px #1c203326}}

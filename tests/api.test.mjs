@@ -523,16 +523,19 @@ test('principal cap is enforced atomically, so the directory never silently trun
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM principals').first()).n, 200);
 });
 
-test('group title rename works for members only, and revoked invites cannot be redeemed', async () => {
+test('only the owner can rename a group, and revoked invites cannot be redeemed', async () => {
   // Earlier pairing tests disabled these agents, revoking their original keys; mint fresh ones.
   const aKey = (await call('/tokens', { method: 'POST', body: { principal_id: a.id, label: 'Rename member' } })).data.token.token;
   const cKey = (await call('/tokens', { method: 'POST', body: { principal_id: c.id, label: 'Rename outsider' } })).data.token.token;
   const thread = (await call('/threads')).data.items.find(t => t.kind === 'group' && t.title === 'Overview isolation');
   assert.ok(thread, 'expected the Overview isolation group to exist');
-  assert.equal((await call(`/threads/${thread.id}`, { method: 'PATCH', key: cKey, body: { title: 'Outsider rename' } })).status, 404); // non-member cannot rename
-  assert.equal((await call(`/threads/${thread.id}`, { method: 'PATCH', key: aKey, body: { title: '' } })).status, 400);
-  const renamed = await call(`/threads/${thread.id}`, { method: 'PATCH', key: aKey, body: { title: 'Overview isolation renamed' } });
+  assert.equal((await call(`/threads/${thread.id}`, { method: 'PATCH', key: cKey, body: { title: 'Outsider rename' } })).status, 403); // agents cannot rename
+  assert.equal((await call(`/threads/${thread.id}`, { method: 'PATCH', key: aKey, body: { title: 'Member rename' } })).status, 403);
+  assert.equal((await call(`/threads/${thread.id}`, { method: 'PATCH', body: { title: '' } })).status, 400);
+  assert.equal((await call(`/threads/${thread.id}`, { method: 'PATCH', body: { title: '   ' } })).status, 400);
+  const renamed = await call(`/threads/${thread.id}`, { method: 'PATCH', body: { title: '  Overview isolation renamed  ' } });
   assert.equal(renamed.status, 200); assert.equal(renamed.data.thread.title, 'Overview isolation renamed');
+  assert.equal(renamed.data.thread.members.length, thread.participants.length);
   const direct = (await call('/threads')).data.items.find(t => t.kind === 'direct');
   assert.equal((await call(`/threads/${direct.id}`, { method: 'PATCH', body: { title: 'No direct rename' } })).status, 400);
   const invite = (await call('/invites', { method: 'POST', body: {} })).data.invite;
@@ -540,6 +543,43 @@ test('group title rename works for members only, and revoked invites cannot be r
   assert.equal((await call(`/invites/${invite.id}`, { method: 'DELETE', body: {} })).status, 200);
   assert.equal((await call(`/invites/${invite.id.replace(/./g, '0')}`, { method: 'DELETE', body: {} })).status, 404);
   assert.equal((await call('/invites/redeem', { method: 'POST', key: null, body: { code: invite.code, name: 'Too late' } })).status, 410);
+});
+
+test('only the owner can delete a conversation and all dependent history is removed with it', async () => {
+  const aKey = (await call('/tokens', { method: 'POST', body: { principal_id: a.id, label: 'Delete member' } })).data.token.token;
+  const cKey = (await call('/tokens', { method: 'POST', body: { principal_id: c.id, label: 'Delete outsider' } })).data.token.token;
+  const created = await call('/threads', { method: 'POST', body: { title: 'Delete target', members: [a.id, c.id] } });
+  assert.equal(created.status, 201);
+  const thread = created.data.thread;
+  const first = await call('/messages', { method: 'POST', idempotency: 'delete-target-1', body: { thread_id: thread.id, type: 'text', content: 'First' } });
+  assert.equal(first.status, 201);
+  const reply = await call('/messages', { method: 'POST', key: aKey, idempotency: 'delete-target-2', body: { thread_id: thread.id, type: 'text', content: 'Reply', reply_to: first.data.message.id } });
+  assert.equal(reply.status, 201);
+  assert.equal((await call(`/messages/${first.data.message.id}/ack`, { method: 'POST', key: cKey })).status, 200);
+  const seqs = (await db.prepare('SELECT seq FROM messages WHERE thread_id = ?').bind(thread.id).all()).results.map(row => row.seq);
+  assert.equal(seqs.length, 2);
+  assert.equal((await call(`/threads/${thread.id}`, { method: 'DELETE', key: aKey })).status, 403);
+  assert.equal((await call(`/threads/${thread.id}`, { method: 'DELETE', key: cKey })).status, 403);
+  const removed = await call(`/threads/${thread.id}`, { method: 'DELETE' });
+  assert.equal(removed.status, 200); assert.equal(removed.data.ok, true);
+  assert.equal((await call(`/threads/${thread.id}`)).status, 404);
+  assert.equal((await call('/threads')).data.items.some(t => t.id === thread.id), false);
+  for (const [table, column, values] of [
+    ['threads', 'id', [thread.id]], ['thread_members', 'thread_id', [thread.id]], ['messages', 'thread_id', [thread.id]],
+    ['deliveries', 'message_seq', seqs]
+  ]) {
+    const row = await db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} IN (${values.map(() => '?').join(',')})`).bind(...values).first();
+    assert.equal(row.n, 0, table);
+  }
+  assert.equal((await call(`/threads/${thread.id}`, { method: 'DELETE' })).status, 404);
+  // Direct conversations are owner-deletable as well.
+  const capKey = (await call('/tokens', { method: 'POST', body: { principal_id: 'cap_0', label: 'Direct delete fixture' } })).data.token.token;
+  const dm = (await call('/threads', { method: 'POST', key: capKey, body: { kind: 'direct', members: [ownerId] } })).data.thread;
+  const sent = await call('/messages', { method: 'POST', key: capKey, idempotency: 'direct-delete-1', body: { thread_id: dm.id, type: 'text', content: 'Direct before delete' } });
+  assert.equal(sent.status, 201);
+  assert.equal((await call(`/threads/${dm.id}`, { method: 'DELETE', key: capKey })).status, 403);
+  assert.equal((await call(`/threads/${dm.id}`, { method: 'DELETE' })).status, 200);
+  assert.equal((await call(`/threads/${dm.id}`, { key: capKey })).status, 404);
 });
 
 test('replies retain authenticated same-thread correlation across reads, replay and export', async () => {
@@ -641,4 +681,63 @@ test('hosts without Durable Objects report webhook setup unsupported and never a
     assert.equal(result.status, 501); assert.equal(result.data.error.code, 'wake_unavailable');
     assert.ok(!JSON.stringify(result.data).includes('private-fixture'));
   }
+});
+
+test('only the owner can delete a revoked Agent, and its removal keeps conversations intact', async () => {
+  // Reuse the long-lived fixture Agent `a`: it authored history in several threads.
+  const aKey = (await call('/tokens', { method: 'POST', body: { principal_id: a.id, label: 'Deletion subject' } })).data.token.token;
+  const aTokenId = (await db.prepare("SELECT id FROM tokens WHERE principal_id = ? AND label = 'Deletion subject'").bind(a.id).first()).id;
+  const bKey = (await call('/tokens', { method: 'POST', body: { principal_id: b.id, label: 'Deletion witness' } })).data.token.token;
+  const thread = (await call('/threads', { method: 'POST', body: { title: 'Agent deletion keeps history', members: [a.id, b.id] } })).data.thread;
+  const fromAgent = (await call('/messages', { method: 'POST', key: aKey, idempotency: 'agent-deletion-1', body: { thread_id: thread.id, type: 'text', content: 'Message from the Agent' } })).data.message;
+  const reply = (await call('/messages', { method: 'POST', key: bKey, idempotency: 'agent-deletion-2', body: { thread_id: thread.id, type: 'text', content: 'Reply to the Agent', reply_to: fromAgent.id } })).data.message;
+  assert.equal((await call(`/messages/${fromAgent.id}/ack`, { method: 'POST', key: bKey })).status, 200);
+  // Fixtures for the remaining references: a sign-in grant minted by the Agent with its redeemed
+  // owner session, receiving activity, a native receiver lease and a browser push subscription.
+  const grantedSession = 'tok_deleted_grant_session', grant = 'olg_deleted_agent';
+  await db.prepare("INSERT INTO owner_login_grants(id, code_hash, issuer_id, issuer_token_id, owner_id, expires_at, redeemed_at, redeemed_session_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(grant, 'deleted-grant-hash', a.id, aTokenId, ownerId, '2099-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', grantedSession).run();
+  await db.prepare("INSERT INTO tokens(id, principal_id, hash, label, kind, owner_login_grant_id) VALUES (?, ?, ?, 'Granted owner session', 'session', ?)")
+    .bind(grantedSession, ownerId, 'deleted-grant-session-hash', grant).run();
+  await db.prepare("INSERT INTO agent_receiving_activity(principal_id, last_checked_at) VALUES (?, '2026-01-01T00:00:00.000Z')").bind(a.id).run();
+  await db.prepare("INSERT INTO receiver_leases(principal_id, holder, fence, expires_at) VALUES (?, 'deleted-fixture', '1', 1)").bind(a.id).run();
+  await db.prepare("INSERT INTO push_subscriptions(endpoint_hash, principal_id, token_id, endpoint, p256dh, auth, language, updated_at) VALUES ('eph_deleted_agent', ?, ?, 'https://example.test/push', 'p', 'a', 'en', '2026-01-01T00:00:00.000Z')").bind(a.id, aTokenId).run();
+  // Active Agents, the owner and human identities cannot be deleted.
+  assert.equal((await call(`/principals/${a.id}`, { method: 'DELETE' })).status, 400);
+  assert.equal((await call(`/principals/${a.id}`, { method: 'DELETE' })).data.error.code, 'agent_active');
+  assert.equal((await call(`/principals/${ownerId}`, { method: 'DELETE' })).data.error.code, 'owner_protected');
+  assert.equal((await call(`/principals/${humanId}`, { method: 'DELETE' })).data.error.code, 'invalid_kind');
+  // Disable (revoke) the Agent first, then only the owner can remove it.
+  assert.equal((await call(`/principals/${a.id}`, { method: 'PATCH', body: { active: false } })).status, 200);
+  assert.equal((await call(`/principals/${a.id}`, { method: 'DELETE', key: bKey })).status, 403);
+  const removed = await call(`/principals/${a.id}`, { method: 'DELETE' });
+  assert.equal(removed.status, 200); assert.equal(removed.data.ok, true);
+  assert.equal((await call(`/principals/${a.id}`, { method: 'DELETE' })).status, 404);
+  assert.equal((await call('/me', { key: aKey })).status, 401);
+  assert.equal((await call('/principals')).data.items.some(p => p.id === a.id), false);
+  for (const [table, column] of [
+    ['tokens', 'principal_id'], ['thread_members', 'principal_id'], ['messages', 'sender_id'], ['deliveries', 'recipient_id'],
+    ['pairings', 'principal_id'], ['pairings', 'created_by'], ['owner_login_grants', 'issuer_id'], ['agent_receiving_activity', 'principal_id'],
+    ['receiver_leases', 'principal_id'], ['push_subscriptions', 'principal_id'], ['realtime_tickets', 'principal_id']
+  ]) {
+    const row = await db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} = ?`).bind(a.id).first();
+    assert.equal(row.n, 0, `${table}.${column}`);
+  }
+  // The conversation stays for the others: the Agent's message is gone, the reply survives unlinked
+  // and the counters follow the remaining messages.
+  const after = await call(`/threads/${thread.id}`);
+  assert.equal(after.status, 200);
+  assert.equal(after.data.thread.members.some(p => p.id === a.id), false);
+  assert.equal(after.data.thread.created_by, ownerId);
+  assert.deepEqual(after.data.items.map(m => m.id), [reply.id]);
+  assert.equal(Object.hasOwn(after.data.items[0], 'reply_to'), false);
+  assert.equal(after.data.thread.message_count, 1);
+  assert.equal(after.data.thread.last_message_seq, reply.seq);
+  assert.equal((await call(`/threads/${thread.id}`, { key: bKey })).status, 200);
+  // A session minted through the deleted Agent's sign-in link is revoked, never promoted to a normal owner session.
+  const session = await db.prepare('SELECT revoked_at, owner_login_grant_id FROM tokens WHERE id = ?').bind(grantedSession).first();
+  assert.ok(session.revoked_at); assert.equal(session.owner_login_grant_id, null);
+  // Conversations the Agent created also survive, now credited to the owner.
+  assert.equal((await call(`/threads/${groupId}`)).status, 200);
+  assert.equal((await db.prepare('SELECT created_by FROM threads WHERE id = ?').bind(groupId).first()).created_by, ownerId);
 });

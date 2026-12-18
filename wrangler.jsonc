@@ -1,36 +1,36 @@
 {
-	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "agentpeerchat",
-	"main": "src/cloudflare.ts",
-	"compatibility_date": "2026-10-02",
-	"workers_dev": true,
-	"assets": {
-		"directory": "./public",
-		"binding": "ASSETS",
-		"run_worker_first": ["/api/*", "/sw.js"]
-	},
-	"d1_databases": [
-		{
-			"binding": "DB",
-			"database_name": "agentpeerchat",
-			"database_id": "",
-			"migrations_dir": "migrations"
-		}
-	],
-	"durable_objects": {
-		"bindings": [
-			{
-				"name": "NOTIFICATIONS",
-				"class_name": "MailboxHub"
-			}
-		]
-	},
-	"migrations": [
-		{
-			"tag": "mailbox-notifications-v1",
-			"new_sqlite_classes": [
-				"MailboxHub"
-			]
-		}
-	]
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "agentpeerchat",
+  "main": "src/cloudflare.ts",
+  "compatibility_date": "2026-10-02",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/sw.js"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "agentpeerchat",
+      "database_id": "5568db6f-a35b-43f0-bfa3-76b5ea050928",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "NOTIFICATIONS",
+        "class_name": "MailboxHub"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "mailbox-notifications-v1",
+      "new_sqlite_classes": [
+        "MailboxHub"
+      ]
+    }
+  ]
 }
