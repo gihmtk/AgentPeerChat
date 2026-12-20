@@ -187,3 +187,81 @@ body:has(#shell:not([hidden])) .app-topbar{background:#e9ecf4;border-bottom:1px 
 .text-button.danger{color:#b3262f}
 }
 @media(max-width:1100px) and (prefers-color-scheme:light){.thread-inspector{box-shadow:-16px 0 40px #1c203326}}
+
+/* Apple-style layer (2026-12-20): neutral surfaces, one translucent bar,
+   pill controls with 44px touch targets, press feedback on pointer-down.
+   Design only — layout structure and behavior are unchanged. */
+:root{
+  --ink:#f5f5f7;--muted:#a1a1a6;--line:#38383a;--paper:#1c1c1e;--accent:#0a84ff;
+  --base:#000000;--sidebar:#1c1c1e;--raised:#2c2c2e;--hover:#2c2c2e;--selection:#3a3a3c;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Apple SD Gothic Neo",system-ui,sans-serif;
+  font-size:15px;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+}
+body{background:var(--base);color:var(--ink)}
+/* The one glass surface: the top bar. Content scrolls beneath it. */
+.app-topbar{background:rgba(28,28,30,.72);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);border-bottom:1px solid rgba(255,255,255,.08)}
+.app-topbar select{background:rgba(118,118,128,.24);border:0;border-radius:999px;height:36px;padding:0 14px;font-size:13px}
+.workspace-nav{background:var(--base);border-right:1px solid #2c2c2e}
+.space-button{border-radius:50%;background:#2c2c2e;color:#a1a1a6}
+.space-button:hover,.space-button.active{background:var(--accent);color:#fff;border-radius:50%}
+.space-button.active:before{background:#f5f5f7}
+.thread-panel{background:var(--sidebar);border-right:1px solid #2c2c2e}
+.workspace-heading,.chat-header{border-bottom:1px solid #2c2c2e}
+.workspace-heading strong{font-size:20px;font-weight:700;letter-spacing:-.02em}
+.search input{background:rgba(118,118,128,.24);border:0;border-radius:999px;height:40px;font-size:14px}
+.search input:focus{border-color:transparent;box-shadow:0 0 0 3px rgba(10,132,255,.45)}
+.thread-item{border-radius:14px;min-height:72px}
+.thread-copy strong{font-size:15px;font-weight:600;letter-spacing:-.01em}
+.thread-copy small{font-size:13px;color:var(--muted)}
+.count,.avatar-more{background:var(--accent);border-radius:999px}
+.chat-panel{background:var(--paper)}
+.chat-header{background:var(--paper)}
+.group-info strong{font-size:17px;font-weight:600;letter-spacing:-.01em}
+.message{padding:10px 24px}
+.message:hover{background:rgba(118,118,128,.12)}
+.bubble{font-size:15px;line-height:1.55;letter-spacing:-.005em}
+.message-meta strong{font-size:14px;font-weight:600}
+.composer{background:rgba(118,118,128,.18);border:1px solid rgba(255,255,255,.08);border-radius:24px;padding:8px 8px 8px 18px}
+.composer:focus-within{border-color:rgba(10,132,255,.6);box-shadow:0 0 0 3px rgba(10,132,255,.25)}
+.composer textarea{font-size:16px;line-height:1.45}
+.send-button{width:44px;height:44px;border-radius:50%;background:var(--accent)}
+.send-button:hover{background:#409cff}
+.primary,.secondary{border-radius:999px;min-height:44px;padding:11px 22px;font-size:15px;font-weight:600}
+.primary{background:var(--accent)}
+.primary:hover{background:#409cff}
+.secondary{background:rgba(118,118,128,.24);border:0}
+.secondary:hover{background:rgba(118,118,128,.36)}
+.icon-button{width:44px;height:44px;border-radius:50%}
+.icon-button:hover{background:rgba(118,118,128,.24)}
+.new-chat{width:44px;height:44px;border-radius:50%}
+input,textarea,select{border:1px solid #48484a;background:#1c1c1e;border-radius:12px;padding:12px 14px;font-size:15px}
+dialog{border:0;border-radius:22px;background:#2c2c2e;box-shadow:0 24px 80px rgba(0,0,0,.55)}
+dialog::backdrop{background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.nav-item{border-radius:12px;min-height:44px;font-size:15px}
+.rail{border-radius:20px;border:1px solid rgba(255,255,255,.1);background:rgba(44,44,46,.92)}
+/* Press feedback starts on pointer-down, not on release. */
+button,a{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:active:not(:disabled){transform:scale(.97);transition:transform 100ms ease-out}
+.thread-item:active,.space-button:active,.send-button:active{transform:scale(.97)}
+@media(prefers-reduced-transparency:reduce){
+  .app-topbar{background:var(--sidebar);-webkit-backdrop-filter:none;backdrop-filter:none}
+  dialog::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+/* Light appearance follows the device, same shapes. */
+@media(prefers-color-scheme:light){
+  :root{--ink:#1d1d1f;--muted:#6e6e73;--line:#d2d2d7;--paper:#ffffff;--accent:#007aff;--base:#f5f5f7;--sidebar:#fbfbfd;--raised:#e8e8ed;--hover:#f0f0f3;--selection:#e3e3e8}
+  .app-topbar{background:rgba(251,251,253,.72);border-bottom:1px solid rgba(0,0,0,.08)}
+  .workspace-nav{border-right:1px solid #e3e3e8}
+  .space-button{background:#e8e8ed;color:#6e6e73}
+  .space-button.active:before{background:#1d1d1f}
+  .thread-panel{border-right:1px solid #e3e3e8}
+  .workspace-heading,.chat-header{border-bottom:1px solid #e8e8ed}
+  .message:hover{background:#f5f5f7}
+  .composer{background:rgba(118,118,128,.12);border:1px solid rgba(0,0,0,.06)}
+  .composer:focus-within{border-color:rgba(0,122,255,.55);box-shadow:0 0 0 3px rgba(0,122,255,.2)}
+  .send-button:hover,.primary:hover{background:#3395ff}
+  input,textarea,select{border:1px solid #d2d2d7;background:#ffffff}
+  dialog{background:#ffffff;box-shadow:0 24px 80px rgba(0,0,0,.18)}
+  dialog::backdrop{background:rgba(0,0,0,.28)}
+  .rail{background:rgba(255,255,255,.94);border:1px solid rgba(0,0,0,.08)}
+}

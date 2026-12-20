@@ -69,6 +69,12 @@
 <td><code>{name, version, initialized}</code></td>
 </tr>
 <tr>
+<td>GET</td>
+<td><code>/bootstrap</code></td>
+<td>Public <code>{initialized:false}</code> before setup; human/owner session or key after</td>
+<td><code>{initialized:true, principal, principals:{items}, threads:{items,next_cursor,has_more}, presence:{items,observed_at}}</code>; the first 100 conversations, newest rowid order; refreshes the session cookie like <code>/me</code>; Agents receive 403 <code>human_required</code></td>
+</tr>
+<tr>
 <td>POST</td>
 <td><code>/setup</code></td>
 <td><code>{name, setup_secret}</code></td>
