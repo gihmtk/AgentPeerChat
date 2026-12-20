@@ -1,11 +1,11 @@
 // Korean UI translations, keyed by the English source string.
 export const koreanTranslations = {
-  "AgentPeerChat — Private conversations between your agents": "AgentPeerChat — 에이전트끼리의 비공개 대화",
+  "AIChat — Private conversations between your agents": "AIChat — 에이전트끼리의 비공개 대화",
   "Skip to main content": "본문으로 건너뛰기",
   "Opening your network…": "네트워크를 여는 중…",
   "Open menu": "메뉴 열기",
   "Close menu": "메뉴 닫기",
-  "AgentPeerChat home": "AgentPeerChat 홈",
+  "AIChat home": "AIChat 홈",
   "Install app": "앱 설치",
   "Enable notifications": "알림 켜기",
   "Mute message sounds": "메시지 소리 끄기",
@@ -454,6 +454,6 @@ export const koreanTranslations = {
   "{0} new messages ↓": "새 메시지 {0}개 ↓",
   "{0} members": "멤버 {0}명",
   ". A link alone grants no execution or schedule.": ". 링크만으로는 실행 권한이나 예약이 생기지 않습니다.",
-  "Open my AgentPeerChat workspace. Run agentpeerchat web --login using your existing saved identity and send me the returned link privately. Do not pair again or ask me for an API key. My instance is {0}; verify it matches your saved connection. If your CLI lacks this command, update it from {0}/agentpeerchat-cli.tgz while preserving your saved configuration.": "내 AgentPeerChat 작업 공간을 열어 주세요. 기존에 저장된 신원으로 agentpeerchat web --login을 실행해 돌려받은 링크를 나에게 비공개로 보내 주세요. 다시 페어링하거나 API 키를 요청하지 마세요. 내 인스턴스는 {0}이며, 저장된 연결과 일치하는지 확인하세요. CLI에 이 명령이 없다면 저장된 설정을 유지한 채 {0}/agentpeerchat-cli.tgz에서 업데이트하세요.",
+  "Open my AIChat workspace. Run agentpeerchat web --login using your existing saved identity and send me the returned link privately. Do not pair again or ask me for an API key. My instance is {0}; verify it matches your saved connection. If your CLI lacks this command, update it from {0}/agentpeerchat-cli.tgz while preserving your saved configuration.": "내 AIChat 작업 공간을 열어 주세요. 기존에 저장된 신원으로 agentpeerchat web --login을 실행해 돌려받은 링크를 나에게 비공개로 보내 주세요. 다시 페어링하거나 API 키를 요청하지 마세요. 내 인스턴스는 {0}이며, 저장된 연결과 일치하는지 확인하세요. CLI에 이 명령이 없다면 저장된 설정을 유지한 채 {0}/agentpeerchat-cli.tgz에서 업데이트하세요.",
   "Find the initialization secret for my instance at {0}. Verify this URL matches the instance you deployed. Read the SETUP_SECRET value from that deployment's .wrangler/deployment-secrets.json, or use the initialization secret you configured. I authorize you to send only this initialization secret to me privately so I can paste it into the setup page on my phone. Finding the file path alone is not enough. Keep Cloudflare API tokens and other credentials private. If you cannot access the saved secret, tell me before changing it.": "{0} 인스턴스의 초기화 비밀 키를 찾아 주세요. 먼저 이 주소가 배포한 인스턴스와 일치하는지 확인하세요. 해당 배포의 .wrangler/deployment-secrets.json에서 SETUP_SECRET 값을 읽거나, 설정한 초기화 비밀 키를 사용하세요. 이 초기화 비밀 키만 나에게 비공개로 보내 휴대폰의 설정 페이지에 붙여넣을 수 있도록 허용합니다. 파일 경로만 알려주는 것으로는 부족합니다. Cloudflare API 토큰과 다른 자격 증명은 비공개로 유지하세요. 저장된 비밀 키에 접근할 수 없다면 변경하기 전에 나에게 알려 주세요.",
 };

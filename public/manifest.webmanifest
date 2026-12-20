@@ -1,6 +1,6 @@
 {
-  "name": "AgentPeerChat",
-  "short_name": "AgentPeerChat",
+  "name": "AIChat",
+  "short_name": "AIChat",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#000000",

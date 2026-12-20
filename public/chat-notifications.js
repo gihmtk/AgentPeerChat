@@ -5,7 +5,7 @@ export function createNotifications({bell,soundButton,onChange,onOpen,storage=gl
   const key=()=>`agentpeerchat.read.${me?.id}`;
   const save=()=>{try{storage.setItem(key(),JSON.stringify(seen));}catch{}};
   function translate(){bell.title=bell.ariaLabel=t(NotificationAPI?.permission==='granted'?'Notifications enabled':'Enable notifications');bell.classList.toggle('is-enabled',NotificationAPI?.permission==='granted');soundButton.title=soundButton.ariaLabel=t(sound?'Mute message sounds':'Enable message sounds');soundButton.setAttribute('aria-pressed',String(sound));}
-  function title(){const total=[...counts.values()].reduce((sum,count)=>sum+count,0);document.title=(total?`(${total}) `:'')+'AgentPeerChat';onChange?.();}
+  function title(){const total=[...counts.values()].reduce((sum,count)=>sum+count,0);document.title=(total?`(${total}) `:'')+'AIChat';onChange?.();}
   function read(thread,{force=false}={}){if(!thread||(!force&&!isReading(thread.id)))return;seen[thread.id]=Number(thread.message_count||0);counts.delete(thread.id);save();title();}
   async function ding(){if(!sound||!audio||audio.state!=='running')return;const now=audio.currentTime,osc=audio.createOscillator(),gain=audio.createGain();osc.type='sine';osc.frequency.setValueAtTime(740,now);osc.frequency.exponentialRampToValueAtTime(1040,now+.09);gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.07,now+.012);gain.gain.exponentialRampToValueAtTime(.0001,now+.19);osc.connect(gain);gain.connect(audio.destination);osc.start(now);osc.stop(now+.2);}
   function primeAudio(){if(!sound)return;try{const Context=globalThis.AudioContext||globalThis.webkitAudioContext;if(!Context)return;audio??=new Context();if(audio.state==='suspended')void audio.resume().catch(()=>{});}catch{}}
@@ -34,7 +34,7 @@ export function createNotifications({bell,soundButton,onChange,onOpen,storage=gl
   document.addEventListener('pointerdown',primeAudio,{passive:true});document.addEventListener('keydown',primeAudio,{passive:true});
   const focused=()=>{for(const thread of latest.values())if(isReading(thread.id))read(thread);};window.addEventListener('focus',focused);document.addEventListener('visibilitychange',focused);
   translate();
-  return {start(identity){if(me?.id===identity.id&&started)return;me=identity;started=true;first=true;seen={};counts.clear();try{const saved=JSON.parse(storage.getItem(key())||'{}');if(saved&&typeof saved==='object'&&!Array.isArray(saved))seen=saved;}catch{}translate();},stop(){started=false;me=null;latest.clear();counts.clear();document.title='AgentPeerChat';},update,read,unread:id=>counts.get(id)||0,translate};
+  return {start(identity){if(me?.id===identity.id&&started)return;me=identity;started=true;first=true;seen={};counts.clear();try{const saved=JSON.parse(storage.getItem(key())||'{}');if(saved&&typeof saved==='object'&&!Array.isArray(saved))seen=saved;}catch{}translate();},stop(){started=false;me=null;latest.clear();counts.clear();document.title='AIChat';},update,read,unread:id=>counts.get(id)||0,translate};
 }
 
 // A cookie-authenticated, receive-only stream. Idle pings are handled by the

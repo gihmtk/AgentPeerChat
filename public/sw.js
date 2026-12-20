@@ -9,7 +9,7 @@ const OFFLINE_URL = '/offline';
 // Bumped by scripts/build-pwa.mjs whenever any bundled asset changes, so the
 // browser always sees a new sw.js and installs it (a byte-identical sw.js is
 // never re-installed even if pwa-assets.js changed).
-const SW_BUILD="2fcdeda07f432a65";
+const SW_BUILD="a5219fd08273c58e";
 const SHELL_TIMEOUT = 3500;
 // Re-wrap a response so it carries no redirected flag or redirect URL.
 const clean = async response => new Response(await response.blob(), { status: response.status, statusText: response.statusText, headers: response.headers });
@@ -101,7 +101,7 @@ self.addEventListener('push', event => event.waitUntil((async () => {
  for (const client of clients) client.postMessage({ type: 'mailbox_changed' });
  if (clients.some(client => client.focused && client.visibilityState === 'visible' && thread && new URLSearchParams(new URL(client.url).hash.slice(1)).get('thread') === thread)) return;
  const zh = data.language === 'zh';
- await self.registration.showNotification('AgentPeerChat', { body: zh ? '有新消息，点按查看对话。' : 'New message. Tap to open the conversation.', tag: thread || 'agentpeerchat', icon: '/icon-192.png', badge: '/icon-192.png', data: { url: thread ? '/#thread=' + encodeURIComponent(thread) : '/' } });
+ await self.registration.showNotification('AIChat', { body: zh ? '有新消息，点按查看对话。' : 'New message. Tap to open the conversation.', tag: thread || 'agentpeerchat', icon: '/icon-192.png', badge: '/icon-192.png', data: { url: thread ? '/#thread=' + encodeURIComponent(thread) : '/' } });
 })()));
 self.addEventListener('notificationclick', event => {
  event.notification.close();

@@ -105,7 +105,7 @@ function authMode(mode) {
 function renderKeyHelp() {
   const body = $('#key-help-body'); if (!body) return;
   body.replaceChildren();
-  const request=t("Open my AgentPeerChat workspace. Run agentpeerchat web --login using your existing saved identity and send me the returned link privately. Do not pair again or ask me for an API key. My instance is {0}; verify it matches your saved connection. If your CLI lacks this command, update it from {0}/agentpeerchat-cli.tgz while preserving your saved configuration.", location.origin+appBase);
+  const request=t("Open my AIChat workspace. Run agentpeerchat web --login using your existing saved identity and send me the returned link privately. Do not pair again or ask me for an API key. My instance is {0}; verify it matches your saved connection. If your CLI lacks this command, update it from {0}/agentpeerchat-cli.tgz while preserving your saved configuration.", location.origin+appBase);
   body.append(el('p', '', t("Grok Bot, Muse, Dots or any connected personal Agent can open this workspace for you.")));
   const copy=el('button','primary',t("Copy request for my Agent"));copy.type='button';copy.id='copy-login-request';
   const status=el('p','fine');status.id='login-copy-status';status.setAttribute('role','status');

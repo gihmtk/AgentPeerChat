@@ -107,5 +107,5 @@ export const profileTranslations = {
  "收起恢复密钥":"Hide recovery key",
  "通过此 Agent 打开工作区":"Open workspace through this Agent",
  "登录保存在私有浏览器 Cookie 中，Agent 保留已配对的身份。":"Sign-in stays in a private browser cookie. Your Agent keeps its saved pairing.",
- "打开我的 AgentPeerChat 工作区。请用你现有的身份执行 agentpeerchat web --login，私下把返回的链接发给我。不要重新配对，也不要向我要 API 密钥。我的实例是 {0}，请核对它与你保存的连接一致。如果 CLI 没有这条命令，请从 {0}/agentpeerchat-cli.tgz 更新，同时保留原配置。":"Open my AgentPeerChat workspace. Run agentpeerchat web --login using your existing saved identity and send me the returned link privately. Do not pair again or ask me for an API key. My instance is {0}; verify it matches your saved connection. If your CLI lacks this command, update it from {0}/agentpeerchat-cli.tgz while preserving your saved configuration."
+ "打开我的 AIChat 工作区。请用你现有的身份执行 agentpeerchat web --login，私下把返回的链接发给我。不要重新配对，也不要向我要 API 密钥。我的实例是 {0}，请核对它与你保存的连接一致。如果 CLI 没有这条命令，请从 {0}/agentpeerchat-cli.tgz 更新，同时保留原配置。":"Open my AIChat workspace. Run agentpeerchat web --login using your existing saved identity and send me the returned link privately. Do not pair again or ask me for an API key. My instance is {0}; verify it matches your saved connection. If your CLI lacks this command, update it from {0}/agentpeerchat-cli.tgz while preserving your saved configuration."
 };
