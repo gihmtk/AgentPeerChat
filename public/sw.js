@@ -6,6 +6,11 @@ importScripts('/pwa-assets.js');
 // net::ERR_FAILED), so only clean responses are ever stored or served.
 const SHELL_URL = '/';
 const OFFLINE_URL = '/offline';
+// Bumped by scripts/build-pwa.mjs whenever any bundled asset changes, so the
+// browser always sees a new sw.js and installs it (a byte-identical sw.js is
+// never re-installed even if pwa-assets.js changed).
+const SW_BUILD="2fcdeda07f432a65";
+const SHELL_TIMEOUT = 3500;
 // Re-wrap a response so it carries no redirected flag or redirect URL.
 const clean = async response => new Response(await response.blob(), { status: response.status, statusText: response.statusText, headers: response.headers });
 async function store(cache, key, response) {
@@ -19,9 +24,21 @@ async function cached(cache, key) {
   if (hit.redirected) return null;
   return hit;
 }
+async function freshShell(cache) {
+  const response = await fetch(SHELL_URL, { cache: 'no-store', signal: AbortSignal.timeout(SHELL_TIMEOUT) });
+  if (!response.ok) throw new Error('Shell fetch failed: ' + response.status);
+  const fresh = await clean(response);
+  await cache.put(SHELL_URL, fresh.clone());
+  return fresh;
+}
 self.addEventListener('install', event => event.waitUntil((async () => {
   const cache = await caches.open(PWA_CACHE);
-  await Promise.all(PWA_ASSETS.map(async path => {
+  // The shell is required for offline launch; the remaining assets are best-effort
+  // so one flaky request never blocks a fresh service worker from taking over.
+  const shell = await fetch(SHELL_URL, { cache: 'no-store' });
+  if (!shell.ok) throw new Error('Precache failed: ' + SHELL_URL);
+  await store(cache, SHELL_URL, shell);
+  await Promise.allSettled(PWA_ASSETS.filter(path => path !== SHELL_URL).map(async path => {
     const response = await fetch(path, { cache: 'no-store' });
     if (!response.ok) throw new Error('Precache failed: ' + path);
     await store(cache, path, response);
@@ -29,27 +46,34 @@ self.addEventListener('install', event => event.waitUntil((async () => {
   await self.skipWaiting();
 })()));
 self.addEventListener('activate', event => event.waitUntil((async () => {
-  await Promise.all((await caches.keys()).filter(k => k.startsWith('agentpeerchat-shell-') && k !== PWA_CACHE).map(k => caches.delete(k)));
+  const stale = (await caches.keys()).filter(k => k.startsWith('agentpeerchat-shell-') && k !== PWA_CACHE);
+  await Promise.all(stale.map(k => caches.delete(k)));
   await self.clients.claim();
+  // When this worker replaces an older shell, tell open tabs. The app reloads
+  // once so it picks up the new deployment without waiting for a manual refresh.
+  if (stale.length) {
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of clients) client.postMessage({ type: 'sw_updated' });
+  }
 })()));
+self.addEventListener('message', event => { if (event.data === 'SKIP_WAITING') self.skipWaiting(); });
+const BUILT_ASSET = /^\/assets\/app-[0-9a-f]{16}\.(?:js|css)$/;
 self.addEventListener('fetch', event => {
  const request = event.request, url = new URL(request.url);
  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.search) return;
  if (request.mode === 'navigate') {
-  // App shell: serve the cached shell instantly and refresh it in the
-  // background. The shell is static; sign-in state comes from the API.
+  // App shell is network-first: the next load after a deploy always receives the
+  // new index.html (which points at new content-hashed CSS/JS). The cached shell
+  // is only a fallback for offline / slow networks, never the first response.
   if (url.pathname === SHELL_URL || url.pathname === '/index.html') {
    event.respondWith((async () => {
     const cache = await caches.open(PWA_CACHE);
-    const hit = await cached(cache, SHELL_URL);
-    const network = fetch(SHELL_URL, { cache: 'no-store' }).then(async response => {
-     if (!response.ok) return response;
-     const fresh = await clean(response);
-     await cache.put(SHELL_URL, fresh.clone());
-     return fresh;
-    }).catch(() => null);
-    if (hit) { event.waitUntil(network); return hit; }
-    return (await network) || (await cached(cache, OFFLINE_URL)) || Response.error();
+    try { return await freshShell(cache); }
+    catch {
+     const hit = await cached(cache, SHELL_URL);
+     if (hit) { event.waitUntil(freshShell(cache).catch(() => {})); return hit; }
+     return (await cached(cache, OFFLINE_URL)) || Response.error();
+    }
    })());
    return;
   }
@@ -60,10 +84,14 @@ self.addEventListener('fetch', event => {
   })());
   return;
  }
- if (PWA_ASSETS.includes(url.pathname)) event.respondWith((async () => {
+ const asset = url.pathname;
+ if (PWA_ASSETS.includes(asset) || BUILT_ASSET.test(asset)) event.respondWith((async () => {
   const cache = await caches.open(PWA_CACHE);
-  const hit = await cache.match(url.pathname);
-  return hit || fetch(request);
+  const hit = await cache.match(asset);
+  if (hit) return hit;
+  const response = await fetch(request);
+  if (response.ok) await store(cache, asset, response.clone());
+  return response;
  })());
 });
 self.addEventListener('push', event => event.waitUntil((async () => {

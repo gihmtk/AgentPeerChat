@@ -26,9 +26,12 @@ test('all receiving strings translate both ways without modifying user values',(
  setLanguage('zh');assert.equal(t('Heartbeat {0}','Muse {0}'),'心跳 Muse {0}');setLanguage('en');
 });
 test('receiving navigation is owner-only and the new page ships with its stylesheet',async()=>{
- const html=await readFile('public/index.html','utf8');
+ const [html,statusCss]=await Promise.all([readFile('public/index.html','utf8'),readFile('public/receiving-status.css','utf8')]);
  for(const match of html.matchAll(/<button[^>]*data-view="receiving"[^>]*>/g))assert.match(match[0],/owner-only/);
- assert.match(html,/id="receiving"[^>]*hidden/);assert.match(html,/receiving-status\.css/);
+ assert.match(html,/id="receiving"[^>]*hidden/);
+ // build-web.mjs bundles style.css, receiving-status.css and chat-workspace.css into one hashed stylesheet.
+ assert.match(html,/<link rel="stylesheet" href="\/(?:assets\/app-[0-9a-f]{16}\.css|receiving-status\.css)">/);
+ assert.match(statusCss,/\.receiving-page\{/);
 });
 
 test('heartbeats expire independently of socket existence; old sockets are never assumed healthy',async()=>{
