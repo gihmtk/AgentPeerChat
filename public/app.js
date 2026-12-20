@@ -17,19 +17,22 @@ const state = { me: null, principals: [], threads: [], selected: null, messages:
 const el = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; };
 const avatarColors = ['#a45767', '#547767', '#526c9c', '#7861a0', '#916c43', '#477e85'];
 function colorAvatar(node, name) { node.style.background = avatarColors[Array.from(name).reduce((n, c) => n + c.codePointAt(0), 0) % avatarColors.length]; }
-function toggleMenu(open) { const wasOpen = !$('#main-menu').hidden; $('#main-menu').hidden = !open; $('#menu-backdrop').hidden = !open; $('#menu-toggle').setAttribute('aria-expanded', String(open)); if (open) $('#main-menu [data-view]').focus(); else if (wasOpen) $('#menu-toggle').focus(); }
+function toggleMenu(open) { const wasOpen = !$('#main-menu').hidden; $('#main-menu').hidden = !open; $('#menu-backdrop').hidden = !open; $('#menu-toggle').setAttribute('aria-expanded', String(open)); if (open) { $('#main-menu [data-view]').focus(); if (!$('#main-menu').hidden && typeof $('#main-menu').animate === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches) $('#main-menu').animate([{ opacity: 0, transform: 'translateY(-6px) scale(.98)' }, { opacity: 1, transform: 'translateY(0) scale(1)' }], { duration: 200, easing: 'cubic-bezier(.2,0,0,1)' }); } else if (wasOpen) $('#menu-toggle').focus(); }
 $('#menu-toggle').addEventListener('click', () => toggleMenu($('#main-menu').hidden));
 $('#menu-backdrop').addEventListener('click', () => toggleMenu(false));
 document.addEventListener('keydown', event => { if (event.key === 'Escape') { if (!$('#main-menu').hidden) toggleMenu(false); if (!$('#thread-menu').hidden) closeThreadMenu(true); if (state.inspector) { state.inspector = false; renderMembers(); } } });
 $('#chat-back').addEventListener('click', () => { closeThreadMenu(); $('#conversations').classList.remove('chat-open'); state.inspector = false; renderMembers(); });
 // Owner-only conversation actions live in one compact overflow menu so the header title keeps
 // its room on phones and every action keeps a 44px touch target.
-function closeThreadMenu(restoreFocus = false) { const menu = $('#thread-menu'), toggle = $('#thread-menu-toggle'); if (!menu || menu.hidden) return; menu.hidden = true; toggle.setAttribute('aria-expanded', 'false'); if (restoreFocus) toggle.focus(); }
+function reduceMotion() { return matchMedia('(prefers-reduced-motion: reduce)').matches; }
+function closeThreadMenu(restoreFocus = false) { const menu = $('#thread-menu'), toggle = $('#thread-menu-toggle'); if (!menu || menu.hidden || menu.classList.contains('is-closing')) return; toggle.setAttribute('aria-expanded', 'false'); if (restoreFocus) toggle.focus(); if (reduceMotion() || typeof menu.animate !== 'function') { menu.hidden = true; return; } menu.classList.add('is-closing'); menu.style.pointerEvents = 'none'; const finish = () => { if (!menu.classList.contains('is-closing')) return; menu.hidden = true; menu.classList.remove('is-closing'); menu.style.pointerEvents = ''; }; const anim = menu.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.94)' }], { duration: 140, easing: 'cubic-bezier(.2,0,0,1)' }); anim.finished.then(finish).catch(finish); setTimeout(finish, 200); }
 function toggleThreadMenu() {
-  const menu = $('#thread-menu'), toggle = $('#thread-menu-toggle'), open = menu.hidden;
-  if (open && toggle.hidden) return;
-  menu.hidden = !open; toggle.setAttribute('aria-expanded', String(open));
-  if (open) menu.querySelector('[role=menuitem]:not([hidden])')?.focus();
+  const menu = $('#thread-menu'), toggle = $('#thread-menu-toggle');
+  if (toggle.hidden) return;
+  if (!menu.hidden && !menu.classList.contains('is-closing')) { closeThreadMenu(); return; }
+  menu.classList.remove('is-closing'); menu.style.pointerEvents = ''; menu.hidden = false; toggle.setAttribute('aria-expanded', 'true');
+  menu.querySelector('[role=menuitem]:not([hidden])')?.focus();
+  if (typeof menu.animate === 'function' && !reduceMotion()) menu.animate([{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 200, easing: 'cubic-bezier(.2,0,0,1)' });
 }
 $('#thread-menu-toggle').addEventListener('click', event => { event.stopPropagation(); toggleThreadMenu(); });
 document.addEventListener('pointerdown', event => { const menu = $('#thread-menu'), toggle = $('#thread-menu-toggle'); if (!menu.hidden && !menu.contains(event.target) && !toggle.contains(event.target)) closeThreadMenu(); });
@@ -137,18 +140,117 @@ $('#auth-form').addEventListener('submit', async event => {
   finally { $('#auth-submit').disabled = false; }
 });
 
+// iOS-style sheet motion for the native <dialog>: 1:1 pointer tracking, rubber-band at the
+// top edge, velocity projection, spring return and interruptible open/close. Reduced Motion
+// swaps the slide for a 150ms cross-fade. Cards on desktop keep the native centred dialog.
+const sheetMotion = (() => {
+  const dialog = $('#modal');
+  const mqMobile = matchMedia('(max-width:800px)');
+  const SPRING = { response: .3, damping: .8 };
+  const springPos = (x0, v0, w, z, t) => Math.exp(-z * w * t) * (x0 * Math.cos(wd(w, z) * t) + ((v0 + z * w * x0) / wd(w, z)) * Math.sin(wd(w, z) * t));
+  const wd = (w, z) => w * Math.sqrt(1 - z * z);
+  let raf = 0, drag = null, closing = false;
+  const height = () => dialog.getBoundingClientRect().height || innerHeight * .5;
+  const setY = v => { dialog.style.transform = `translate3d(0,${Math.round(v * 100) / 100}px,0)`; };
+  const cancel = () => { if (raf) cancelAnimationFrame(raf); raf = 0; };
+  const currentY = () => { const tr = getComputedStyle(dialog).transform; if (!tr || tr === 'none') return 0; try { return new DOMMatrixReadOnly(tr).m42 || 0; } catch { return 0; } };
+  const reset = () => { if (dialog.open) return; cancel(); dialog.style.transform = ''; dialog.classList.remove('is-dragging', 'sheet-animating', 'sheet-fade'); drag = null; closing = false; };
+  const runSpring = (from, to, velocity, done) => {
+    cancel();
+    if (reduceMotion()) { setY(to); done?.(); return; }
+    const w = 2 * Math.PI / SPRING.response, z = SPRING.damping, x0 = from - to, v0 = velocity;
+    const start = performance.now();
+    dialog.classList.add('sheet-animating');
+    const step = now => {
+      const t = Math.min((now - start) / 1000, 1.2);
+      const x = springPos(x0, v0, w, z, t);
+      const e = Math.exp(-z * w * t), wdv = wd(w, z), A = x0, B = (v0 + z * w * x0) / wdv;
+      const vel = e * ((-z * w * A + B * wdv) * Math.cos(wdv * t) + (-z * w * B - A * wdv) * Math.sin(wdv * t));
+      if (t >= 1.2 || (Math.abs(x) < .4 && Math.abs(vel) < 8)) { setY(to); dialog.classList.remove('sheet-animating'); raf = 0; done?.(); return; }
+      setY(to + x); raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+  };
+  const open = () => {
+    closing = false; cancel(); dialog.classList.remove('sheet-fade'); dialog.style.transform = '';
+    if (reduceMotion()) { dialog.classList.add('sheet-fade'); dialog.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' }); return; }
+    if (!mqMobile.matches) {
+      if (typeof dialog.animate === 'function') dialog.animate([{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 180, easing: 'cubic-bezier(.2,0,0,1)' });
+      return;
+    }
+    const h = height(); setY(h); runSpring(h, 0, 0, null);
+  };
+  const close = (done) => {
+    if (!dialog.open) { done?.(); return; }
+    if (closing) return; closing = true;
+    const releaseV = Math.max(0, drag?.v || 0);
+    if (drag) { drag = null; dialog.classList.remove('is-dragging'); }
+    const finish = () => { closing = false; if (done) done(); else if (dialog.open) dialog.close(); };
+    cancel();
+    if (reduceMotion()) { dialog.style.transform = ''; const a = dialog.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease-in' }); a.finished.then(finish).catch(finish); return; }
+    if (!mqMobile.matches) { const a = dialog.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.98)' }], { duration: 140, easing: 'ease-in' }); a.finished.then(finish).catch(finish); return; }
+    const y = currentY(), h = height();
+    runSpring(y, h, releaseV, finish);
+  };
+  const onDown = e => {
+    if (!mqMobile.matches || !dialog.open || closing) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.target.closest('button,input,textarea,select,a,label,summary,[contenteditable]')) return;
+    if (dialog.scrollTop > 0) return;
+    cancel();
+    const now = performance.now();
+    drag = { id: e.pointerId, y0: e.clientY, startY: currentY(), h: height(), v: 0, moved: false, current: currentY(), samples: [[now, e.clientY]] };
+    try { dialog.setPointerCapture(e.pointerId); } catch {}
+    dialog.classList.add('is-dragging');
+  };
+  const onMove = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const now = performance.now();
+    drag.samples.push([now, e.clientY]); if (drag.samples.length > 5) drag.samples.shift();
+    const [t0, sy] = drag.samples[0]; const dt = now - t0;
+    drag.v = dt > 0 ? ((e.clientY - sy) / dt) * 1000 : 0;
+    const dy = e.clientY - drag.y0; if (Math.abs(dy) > 4) drag.moved = true;
+    const dim = drag.h, raw = drag.startY + dy;
+    let y;
+    if (raw < 0) { const over = -raw; y = -(over * dim * .55) / (dim + .55 * over); }
+    else if (raw > dim) { const over = raw - dim; y = dim + (over * dim * .3) / (dim + .3 * over); }
+    else y = raw;
+    drag.current = y; setY(y);
+  };
+  const onUp = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null; dialog.classList.remove('is-dragging');
+    try { dialog.releasePointerCapture(e.pointerId); } catch {}
+    if (!d.moved) return;
+    const y = d.current ?? currentY(), v = d.v || 0;
+    const projected = y + (v / 1000) * (0.998 / (1 - 0.998));
+    const dismiss = projected > d.h * .35 || (v > 800 && y > 24) || y > d.h * .5;
+    if (dismiss) {
+      closing = true;
+      if (reduceMotion()) { const a = dialog.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease-in' }); a.finished.then(() => { closing = false; if (dialog.open) dialog.close(); }).catch(() => { closing = false; if (dialog.open) dialog.close(); }); }
+      else runSpring(y, d.h, v, () => { closing = false; if (dialog.open) dialog.close(); });
+    } else runSpring(y, 0, v, null);
+  };
+  dialog.addEventListener('pointerdown', onDown);
+  dialog.addEventListener('pointermove', onMove);
+  dialog.addEventListener('pointerup', onUp);
+  dialog.addEventListener('pointercancel', onUp);
+  dialog.addEventListener('click', e => { if (e.target !== dialog) return; const r = dialog.getBoundingClientRect(); if (e.clientY < r.top) closeModal(); });
+  dialog.addEventListener('close', reset);
+  return { open, close, reset };
+})();
 function openModal(title, description, action) {
   $('#modal-title').textContent = title; $('#modal-description').textContent = description;
   $('#modal-fields').replaceChildren(); $('#modal-error').textContent = ''; $('#modal-submit').textContent = t("Create");
-  $('#modal-submit').disabled = false; state.modalAction = action; state.secretOpen = false;
-  $('#modal').showModal();
+  $('#modal-submit').disabled = false; $('#modal-submit').className = 'primary'; state.modalAction = action; state.secretOpen = false;
+  $('#modal').showModal(); sheetMotion.open();
 }
 function field(label, name, placeholder = '', tag = 'input') {
   const wrapper = el('label', '', label), input = el(tag);
   input.name = name; input.id = `field-${name}`; input.placeholder = placeholder; input.required = true; input.maxLength = name === 'description' ? 500 : 120;
   wrapper.append(input); $('#modal-fields').append(wrapper); return input;
 }
-function closeModal() { state.secretOpen=false; $('#modal').close(); const resolve=state.secretResolve; state.secretResolve=null; resolve?.(); }
+function closeModal() { state.secretOpen=false; const resolve=state.secretResolve; state.secretResolve=null; sheetMotion.close(() => { if ($('#modal').open) $('#modal').close(); resolve?.(); }); }
 $('#modal-close').addEventListener('click', closeModal);
 $('#modal').addEventListener('cancel', event => { event.preventDefault(); closeModal(); });
 $('#modal-form').addEventListener('submit', async event => {
@@ -266,7 +368,7 @@ const chatSync = createChatSync({
   refresh: refreshData, onState: renderSyncState,
   onUnauthorized: () => { state.me = null; authMode('login'); toast(t("Session ended. Sign in again.")); }
 });
-const appExperience=createAppExperience({installButton:$('#install-app'),settingsButton:$('#install-app-settings'),banner:$('#connection-banner'),showHelp:(title,description)=>{openModal(title,description,async()=>$('#modal').close());$('#modal-submit').textContent=t('Close');},onPush:()=>state.me?chatSync.pushRefresh():Promise.resolve(),onResume:()=>{composer.update();return state.me?chatSync.refresh():Promise.resolve();}});
+const appExperience=createAppExperience({installButton:$('#install-app'),settingsButton:$('#install-app-settings'),banner:$('#connection-banner'),showHelp:(title,description)=>{openModal(title,description,async()=>$('#modal').close());$('#modal-submit').className='secondary';$('#modal-submit').textContent=t('Close');},onPush:()=>state.me?chatSync.pushRefresh():Promise.resolve(),onResume:()=>{composer.update();return state.me?chatSync.refresh():Promise.resolve();}});
 const pushClient=createPushClient({api,experience:appExperience,language:()=>getLocale().startsWith('zh')?'zh':'en'});
 const notifications=createNotifications({enablePush:()=>pushClient.enable(),hasPush:()=>pushClient.enabled(),registration:()=>appExperience.ready(),bell:$('#notification-toggle'),soundButton:$('#sound-toggle'),onChange:()=>{if(state.me)renderThreads();},onOpen:id=>{showView('conversations');selectThread(id).catch(error=>toast(error.message));},isReading:id=>state.view==='conversations'&&state.selected===id&&!document.hidden&&document.hasFocus(),notifyError:toast});
 const browserEvents=createBrowserEvents({url:appBase+'/api/v1/browser/events',onChange:()=>chatSync.pushRefresh(),onState:connected=>{state.realtimeBrowser=connected;}});
@@ -495,8 +597,8 @@ async function messageReceipts(message) {
     openModal(t('Message details'),t('Saved messages show as processed after the recipient acknowledges them.'),async()=>$('#modal').close());
     const list=el('div','receipt-list');
     for(const receipt of result.receipts){const row=el('div','receipt-person');row.append(el('strong','',humanName(receipt.recipient_id)),el('span','',receipt.acked_at?t('Processed at {0}',time(receipt.acked_at)):t('Awaiting processing')));list.append(row);}
-    $('#modal-fields').append(list);$('#modal-submit').textContent=t('Close');
-    if(result.receipts.some(r=>r.recipient_id===state.me.id&&!r.acked_at)){$('#modal-submit').textContent=t('Mark as processed');state.modalAction=async()=>{await api(`/messages/${message.id}/ack`,{method:'POST'});$('#modal').close();await loadMessages();};}
+    $('#modal-fields').append(list);$('#modal-submit').className='secondary';$('#modal-submit').textContent=t('Close');
+    if(result.receipts.some(r=>r.recipient_id===state.me.id&&!r.acked_at)){$('#modal-submit').className='primary';$('#modal-submit').textContent=t('Mark as processed');state.modalAction=async()=>{await api(`/messages/${message.id}/ack`,{method:'POST'});$('#modal').close();await loadMessages();};}
   } catch(error){toast(error.message);}
 }
 function renderMessages(forceScroll=false) {
@@ -570,7 +672,7 @@ function startThread(preselected) {
     const avatar = el('span', 'avatar', p.name.slice(0, 1)); colorAvatar(avatar, p.name);
     contact.append(avatar, el('span', '', p.name)); contact.addEventListener('click', () => directChat(p.id).catch(error => toast(error.message))); contacts.append(contact);
   }
-  $('#modal-fields').append(contacts); $('#modal-submit').textContent = t("取消");
+  $('#modal-fields').append(contacts); $('#modal-submit').className = 'secondary'; $('#modal-submit').textContent = t("取消");
 }
 $('#new-thread').addEventListener('click', () => startThread()); $('#empty-start').addEventListener('click', () => startThread());
 async function showAgentConnection(principal, token, pairing, syncPreference) {

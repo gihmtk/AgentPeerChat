@@ -73,14 +73,14 @@
 .mailbox-list-heading{display:flex;justify-content:space-between;gap:8px;padding:15px 20px;border-bottom:1px solid var(--line);font-size:11px;color:var(--muted)}
 .mailbox-messages{max-height:640px;overflow:auto;overscroll-behavior:contain}
 .mailbox-message{display:flex;flex-direction:column;gap:10px;width:100%;border-radius:0;border:0;border-bottom:1px solid var(--line);padding:20px;text-align:left;background:transparent;color:var(--ink);position:relative}
-.mailbox-message:hover{background:var(--hover)}
+@media (hover:hover) and (pointer:fine){@media (hover:hover) and (pointer:fine){@media (hover:hover) and (pointer:fine){.mailbox-message:hover{background:var(--hover)}}}}
 .mailbox-message.selected{background:#8691f71a;box-shadow:inset 3px 0 var(--accent)}
 .mailbox-message-top,.mailbox-message-bottom{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-width:0}
 .mailbox-message-top strong{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mailbox-message time{font-size:10px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
+.mailbox-message time{font-size:11px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
 .mailbox-preview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font-size:13px;font-weight:400;line-height:1.65;color:#c0c3cc;white-space:pre-wrap;min-height:42px}
 .mailbox-message-bottom>span:first-child{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mailbox-badge{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:500;border:1px solid transparent;border-radius:20px;padding:3px 8px;white-space:nowrap}
+.mailbox-badge{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:500;border:1px solid transparent;border-radius:20px;padding:3px 8px;white-space:nowrap}
 .mailbox-badge:before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor}
 .mailbox-badge.is-pending{color:#edc47e;background:#c6922a15;border-color:#a67d363d}
 .mailbox-badge.is-acked{color:#94c5ab;background:#4d9a7410;border-color:#659c7d30}
@@ -151,7 +151,7 @@
 .wake-error{border:1px solid #bc73735c;background:#ae424210;color:#efb1b1}
 .wake-notice{border:1px solid #a67d3655;background:#b68a2710;color:#eac88c}
 .wake-feedback{border:1px solid #659c7d40;background:#4d9a7410;color:#a6d1bb}
-@media(max-width:640px){.wake-card{padding:21px 17px}.wake-header{gap:12px;align-items:flex-start}.wake-private-badge{font-size:10px;padding:5px 8px}.wake-header h2{font-size:21px}.wake-intro{font-size:13px;margin-bottom:22px}.wake-form,.wake-observations{grid-template-columns:minmax(0,1fr)}.wake-form{gap:16px}.wake-card-heading h3{font-size:16px}.wake-actions{gap:8px}.wake-actions button{flex-grow:1}.wake-evidence p{flex-direction:column;gap:3px}.wake-evidence time{text-align:left}.wake-saved{padding:15px}}
+@media(max-width:640px){.wake-card{padding:21px 17px}.wake-header{gap:12px;align-items:flex-start}.wake-private-badge{font-size:11px;padding:5px 8px}.wake-header h2{font-size:21px}.wake-intro{font-size:13px;margin-bottom:22px}.wake-form,.wake-observations{grid-template-columns:minmax(0,1fr)}.wake-form{gap:16px}.wake-card-heading h3{font-size:16px}.wake-actions{gap:8px}.wake-actions button{flex-grow:1}.wake-evidence p{flex-direction:column;gap:3px}.wake-evidence time{text-align:left}.wake-saved{padding:15px}}
 .wake-setup :is(button,input){scroll-margin-block:calc(var(--topbar-height) + 16px) 20px}
 
 /* Light palette for receiving diagnostics, the Agent mailbox and private wake setup. */
