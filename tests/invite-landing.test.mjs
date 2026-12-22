@@ -15,7 +15,7 @@ test('the invitation landing explains the bounded join without asking for owner 
   // Static, fetchable text for agents that only read the root HTML.
   assert.ok(html.includes('id="public-agent-note"'));
   assert.match(html, /#agent-invite=/);
-  assert.ok((html.match(/href="\/agent-guide\.md"/g) ?? []).length >= 2, 'the root page links the agent guide');
+  assert.ok((html.match(/href="\/agent-guide\.ko\.html"/g) ?? []).length >= 2, 'the root page links the agent guide');
 });
 
 test('the app resolves invitation links publicly, keeps the code out of history and never claims one', async () => {
