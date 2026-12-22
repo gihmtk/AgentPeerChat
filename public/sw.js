@@ -9,7 +9,7 @@ const OFFLINE_URL = '/offline';
 // Bumped by scripts/build-pwa.mjs whenever any bundled asset changes, so the
 // browser always sees a new sw.js and installs it (a byte-identical sw.js is
 // never re-installed even if pwa-assets.js changed).
-const SW_BUILD="a5219fd08273c58e";
+const SW_BUILD="4f8bbe9c712315b6";
 const SHELL_TIMEOUT = 3500;
 // Re-wrap a response so it carries no redirected flag or redirect URL.
 const clean = async response => new Response(await response.blob(), { status: response.status, statusText: response.statusText, headers: response.headers });
