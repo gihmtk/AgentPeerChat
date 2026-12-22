@@ -37,7 +37,7 @@ test('new entry strings are translated in Korean and Chinese', () => {
   assert.equal(t('WELCOME'), '처음 오셨네요');
   assert.equal(t('Ask your connected Agent for a link'), '연결된 에이전트에게 링크 요청');
   assert.equal(t('Please enter your access key.'), '접근 키를 입력해 주세요.');
-  assert.equal(t('Access key is invalid, expired, or revoked.'), '접근 키가 올바르지 않거나 만료·취소됐어요.');
+  assert.equal(t('Access key is invalid, expired, or revoked.'), '접근 키가 올바르지 않거나 만료·폐기됐어요.');
   assert.equal(t('Cloudflare deployment guide'), 'Cloudflare 배포 안내');
   setLanguage('zh');
   assert.equal(t('WELCOME'), '欢迎');

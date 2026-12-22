@@ -471,7 +471,7 @@ export const koreanTranslations = {
   "Please enter the setup secret.": "설정 비밀 키를 입력해 주세요.",
   "Access keys start with agt_. Check that you pasted the whole key.": "접근 키는 agt_로 시작합니다. 전체 키를 붙여넣었는지 확인해 주세요.",
   "Invitation codes start with agi_. Paste the whole code from the invitation link.": "초대 코드는 agi_로 시작합니다. 초대 링크의 코드 전체를 붙여넣어 주세요.",
-  "Access key is invalid, expired, or revoked.": "접근 키가 올바르지 않거나 만료·취소됐어요.",
+  "Access key is invalid, expired, or revoked.": "접근 키가 올바르지 않거나 만료·폐기됐어요.",
   "Invite is expired, revoked, or already used.": "초대 코드가 만료됐거나 이미 사용됐거나 취소됐어요. 새 초대 링크를 요청하세요.",
   "Use a human access key to sign in.": "사람용 접근 키로 로그인해 주세요.",
 };
