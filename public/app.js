@@ -13,7 +13,7 @@ import { createReceivingPage } from './receiving-status.js';
 initLanguage();
 const $ = selector => document.querySelector(selector);
 const appBase = document.querySelector('meta[name="agentpeerchat-base"]')?.content ?? document.querySelector('meta[name="agentgram-base"]')?.content ?? '';
-const state = { me: null, principals: [], threads: [], selected: null, messages: [], members: [], cursor: '0', view: 'conversations', authMode: 'login', modalAction: null, secretOpen: false, inspector: false, chatFilter: 'all', currentThread: null, inviteCode: null, pendingThread: null, pendingWakeAgent: null, wakeNavigation: 0, receiptCounts: new Map(), receivingCheckedAt: 0, presence: new Map(), presenceAt: 0, presenceAttempt: 0, forceScroll: false, unseen: 0, pendingBoot: null };
+const state = { me: null, principals: [], threads: [], selected: null, messages: [], members: [], cursor: '0', view: 'conversations', authMode: 'login', authKeyOpen: false, modalAction: null, secretOpen: false, inspector: false, chatFilter: 'all', currentThread: null, inviteCode: null, pendingThread: null, pendingWakeAgent: null, wakeNavigation: 0, receiptCounts: new Map(), receivingCheckedAt: 0, presence: new Map(), presenceAt: 0, presenceAttempt: 0, forceScroll: false, unseen: 0, pendingBoot: null };
 const el = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; };
 const avatarColors = ['#a45767', '#547767', '#526c9c', '#7861a0', '#916c43', '#477e85'];
 function colorAvatar(node, name) { node.style.background = avatarColors[Array.from(name).reduce((n, c) => n + c.codePointAt(0), 0) % avatarColors.length]; }
@@ -45,12 +45,27 @@ $('#message-list').addEventListener('scroll',()=>{const list=$('#message-list');
 $('#show-archived').addEventListener('change',renderThreads);
 
 function toast(message) { $('#toast').textContent = message; $('#toast').hidden = false; clearTimeout(toast.timer); toast.timer = setTimeout(() => { $('#toast').hidden = true; }, 4500); }
+// Before sign-in the toast belongs to the form card (in flow) so it never covers footer text.
+function placeToast(onboarding) {
+  const node = $('#toast'), card = $('#onboarding .form-card');
+  if (!node) return;
+  if (onboarding && card) { if (node.parentElement !== card) card.prepend(node); node.classList.add('toast-inline'); }
+  else { if (node.parentElement !== document.body) document.body.append(node); node.classList.remove('toast-inline'); }
+}
+const RETURNING_KEY = 'agentpeerchat.returning';
+function hasSignedInBefore() {
+  try {
+    if (localStorage.getItem(RETURNING_KEY) === '1') return true;
+    for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); if (key && (key.startsWith('agentpeerchat.last-thread') || key.startsWith('agentpeerchat.read.'))) return true; }
+  } catch {}
+  return false;
+}
 async function api(path, options = {}) {
   const { method = 'GET', data, key } = options;
   const headers = { ...(data === undefined ? {} : { 'Content-Type': 'application/json' }), ...(key ? { 'Idempotency-Key': key } : {}) };
   const response = await fetch(`${appBase}/api/v1${path}`, { method, headers, body: data === undefined ? undefined : JSON.stringify(data), credentials: 'same-origin',signal:AbortSignal.timeout?.(15000) });
   const result = await response.json();
-  if (!response.ok) { const error = new Error(result.error?.message ?? t("Request failed.")); error.status = response.status; throw error; }
+  if (!response.ok) { const error = new Error(result.error?.message ?? t("Request failed.")); error.status = response.status; error.code = result.error?.code; throw error; }
   return result;
 }
 async function allPages(path, initial = '0') {
@@ -80,53 +95,95 @@ async function takePrefetch(kind, threadId) {
   threadPrefetch[kind] = null;
   return await pending;
 }
-function authMode(mode) {
+function applyLoginKeyView() {
+  const open = state.authKeyOpen;
+  $('#auth-form').hidden = !open;
+  $('#key-help').hidden = open; if (!open) renderKeyHelp();
+  $('#auth-description').textContent = open ? t("Enter the access key you saved to open your workspace.") : t("Ask your connected Agent for a link. Your existing pairing is remembered.");
+  $('#recovery-toggle').textContent = open ? t("Ask your connected Agent for a link") : t("I already have an access key");
+}
+function authMode(mode, options = {}) {
   chatSync.stop();
   state.pendingBoot = null;
   receivingPage.reset();browserEvents.stop();notifications.stop();state.presence.clear();state.presenceAt=0;state.presenceAttempt=0;
   state.authMode = mode;
-  $('.skip-link').href = '#onboarding'; $('#menu-toggle').hidden = true; $('#onboarding').hidden = false; $('#shell').hidden = true; $('#auth-error').textContent = '';
+  state.authKeyOpen = mode === 'login' && Boolean(options.keyOpen);
+  $('.skip-link').href = '#onboarding'; $('#menu-toggle').hidden = true; $('#onboarding').hidden = false; $('#shell').hidden = true;
+  $('#notification-toggle').hidden = true; $('#sound-toggle').hidden = true;
+  clearAuthFormErrors();
+  placeToast(true);
   const setup = mode === 'setup', invite = mode === 'invite';
   $('#onboarding').dataset.mode = mode;
-  $('#setup-help').hidden = !setup; $('#setup-key-hint').hidden = !setup;
-  $('#key-help').hidden = mode !== 'login'; renderKeyHelp();
-  $('#auth-kicker').textContent = setup ? t("MAKE IT YOURS") : invite ? t("YOU’RE INVITED") : t("WELCOME HOME");
+  $('#setup-help').hidden = !setup;
+  $('#key-help').hidden = true; if (mode === 'login' && !state.authKeyOpen) renderKeyHelp();
+  $('#auth-kicker').textContent = setup ? t("MAKE IT YOURS") : invite ? t("YOU’RE INVITED") : hasSignedInBefore() ? t("WELCOME HOME") : t("WELCOME");
   $('#auth-title').textContent = setup ? t("Create your private network") : invite ? t("Join the conversation") : t("Open your network");
-  $('#auth-description').textContent = setup ? t("Use the setup secret from your deployment to create the owner.") : invite ? t("Redeem a one-time invitation to join as a human.") : t("Ask your connected Agent for a link. Your existing pairing is remembered.");
-  $('#auth-form').hidden = mode === 'login'; $('#recovery-toggle').hidden = mode !== 'login';
-  $('#recovery-toggle').textContent = t("Use a recovery key instead");
+  $('#auth-description').textContent = setup ? t("Use the setup secret from your deployment to create the owner.") : invite ? t("Redeem a one-time invitation to join as a human.") : state.authKeyOpen ? t("Enter the access key you saved to open your workspace.") : t("Ask your connected Agent for a link. Your existing pairing is remembered.");
+  $('#recovery-toggle').hidden = mode !== 'login';
   $('#name-label').hidden = !(setup || invite); $('#auth-name').required = setup || invite;
   $('#key-label').textContent = setup ? t("Setup secret") : invite ? t("Invitation code") : t("Access key");
   $('#auth-key').placeholder = setup ? t("Your deployment setup secret") : invite ? 'agi_…' : 'agt_…';
+  $('#auth-key-hint').hidden = false;
+  $('#auth-key-hint').textContent = setup ? t("Paste the initialization secret saved during deployment. This is not your Cloudflare password or API token.") : invite ? t("Paste the invitation code from your invitation link (it starts with agi_).") : t("Paste the access key you saved (it starts with agt_).");
   $('#auth-submit').textContent = setup ? t("Create network →") : invite ? t("Accept invitation →") : t("Open network →");
   $('#auth-switch').hidden = setup; $('#auth-switch').textContent = invite ? t("I already have an access key") : t("I have an invitation");
+  if (mode === 'login') applyLoginKeyView(); else $('#auth-form').hidden = false;
 }
-// The paired Agent is the normal entry point. Manual key recovery is secondary.
+function clearAuthError(id) { const node = $('#' + id); if (!node) return; node.textContent = ''; node.hidden = true; }
+function setAuthError(message) { const node = $('#auth-error'); node.textContent = message; node.hidden = !message; }
+function setFieldError(field, message) {
+  const input = field === 'name' ? $('#auth-name') : $('#auth-key');
+  const error = field === 'name' ? $('#auth-name-error') : $('#auth-key-error');
+  if (message) { error.textContent = message; error.hidden = false; input.setAttribute('aria-invalid', 'true'); }
+  else { error.textContent = ''; error.hidden = true; input.removeAttribute('aria-invalid'); }
+}
+function clearAuthFormErrors() {
+  clearAuthError('auth-error');
+  setFieldError('name', ''); setFieldError('key', '');
+}
+// The paired Agent is the normal entry point. Access-key sign-in is the secondary path.
 function renderKeyHelp() {
   const body = $('#key-help-body'); if (!body) return;
   body.replaceChildren();
   const request=t("Open my AIChat workspace. Run agentpeerchat web --login using your existing saved identity and send me the returned link privately. Do not pair again or ask me for an API key. My instance is {0}; verify it matches your saved connection. If your CLI lacks this command, update it from {0}/agentpeerchat-cli.tgz while preserving your saved configuration.", location.origin+appBase);
   body.append(el('p', '', t("Grok Bot, Muse, Dots or any connected personal Agent can open this workspace for you.")));
   const copy=el('button','primary',t("Copy request for my Agent"));copy.type='button';copy.id='copy-login-request';
-  const status=el('p','fine');status.id='login-copy-status';status.setAttribute('role','status');
-  copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(request);status.textContent=t("Copied. Send it to your connected Agent, then open the link it returns.");}catch{await showSecret(t("Open my workspace"),t("Send this request to your connected Agent. It contains no key."),request);}});
+  const status=el('p','copy-feedback');status.id='login-copy-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+  copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(request);status.dataset.state='success';status.textContent=t("Copied. Send it to your connected Agent, then open the link it returns.");}catch{await showSecret(t("Open my workspace"),t("Send this request to your connected Agent. It contains no key."),request);}});
   body.append(copy,status,el('p','fine',t("Connect once. Your Agent keeps its identity, and this browser remembers sign-in.")));
 }
-$('#recovery-toggle').addEventListener('click',()=>{const form=$('#auth-form');form.hidden=!form.hidden;$('#recovery-toggle').textContent=form.hidden?t("Use a recovery key instead"):t("Hide recovery key");if(!form.hidden)$('#auth-key').focus();});
-$('#auth-switch').addEventListener('click', () => authMode(state.authMode === 'invite' ? 'login' : 'invite'));
+$('#recovery-toggle').addEventListener('click',()=>{ if(state.authMode!=='login')return; state.authKeyOpen=!state.authKeyOpen; clearAuthFormErrors(); applyLoginKeyView(); if(state.authKeyOpen)$('#auth-key').focus(); });
+$('#auth-switch').addEventListener('click', () => {
+  const toInvite = state.authMode !== 'invite';
+  $('#auth-key').value = ''; $('#auth-name').value = '';
+  authMode(toInvite ? 'invite' : 'login', toInvite ? {} : {keyOpen:true});
+  (toInvite ? $('#auth-name') : $('#auth-key')).focus();
+});
+$('#auth-name').addEventListener('input', () => { setFieldError('name',''); clearAuthError('auth-error'); });
+$('#auth-key').addEventListener('input', () => { setFieldError('key',''); clearAuthError('auth-error'); });
 $('#copy-setup-help').addEventListener('click', async () => {
   const request = t("Find the initialization secret for my instance at {0}. Verify this URL matches the instance you deployed. Read the SETUP_SECRET value from that deployment's .wrangler/deployment-secrets.json, or use the initialization secret you configured. I authorize you to send only this initialization secret to me privately so I can paste it into the setup page on my phone. Finding the file path alone is not enough. Keep Cloudflare API tokens and other credentials private. If you cannot access the saved secret, tell me before changing it.", location.origin + appBase);
-  try { await navigator.clipboard.writeText(request); $('#setup-copy-status').textContent = t("Copied. Send this request to the agent that deployed your instance."); }
+  const status = $('#setup-copy-status');
+  try { await navigator.clipboard.writeText(request); status.dataset.state = 'success'; status.textContent = t("Copied. Send this request to the agent that deployed your instance."); }
   catch { await showSecret(t("Setup request"), t("Copy this request to the agent that deployed your instance. It contains no secret."), request); }
 });
 $('#auth-form').addEventListener('submit', async event => {
-  event.preventDefault(); $('#auth-error').textContent = ''; $('#auth-submit').disabled = true;
+  event.preventDefault();
+  const mode = state.authMode;
+  clearAuthFormErrors();
+  const name = $('#auth-name').value.trim(), accessKeyRaw = $('#auth-key').value.trim();
+  let invalid = null;
+  if ((mode === 'setup' || mode === 'invite') && !name) { setFieldError('name', t("Please enter your name.")); invalid = invalid ?? $('#auth-name'); }
+  if (!accessKeyRaw) { setFieldError('key', mode === 'setup' ? t("Please enter the setup secret.") : mode === 'invite' ? t("Please enter your invitation code.") : t("Please enter your access key.")); invalid = invalid ?? $('#auth-key'); }
+  else if (mode === 'login' && !/^agt_\S+$/.test(accessKeyRaw)) { setFieldError('key', t("Access keys start with agt_. Check that you pasted the whole key.")); invalid = invalid ?? $('#auth-key'); }
+  else if (mode === 'invite' && !/^agi_\S+$/.test(accessKeyRaw)) { setFieldError('key', t("Invitation codes start with agi_. Paste the whole code from the invitation link.")); invalid = invalid ?? $('#auth-key'); }
+  if (invalid) { invalid.focus(); return; }
+  $('#auth-submit').disabled = true;
   try {
-    let accessKey = $('#auth-key').value.trim();
-    if (state.authMode === 'setup' || state.authMode === 'invite') {
-      const name = $('#auth-name').value.trim();
-      const result = await api(state.authMode === 'setup' ? '/setup' : '/invites/redeem', {
-        method: 'POST', data: state.authMode === 'setup' ? { name, setup_secret: accessKey } : { name, code: accessKey }
+    let accessKey = accessKeyRaw;
+    if (mode === 'setup' || mode === 'invite') {
+      const result = await api(mode === 'setup' ? '/setup' : '/invites/redeem', {
+        method: 'POST', data: mode === 'setup' ? { name, setup_secret: accessKey } : { name, code: accessKey }
       });
       accessKey = result.access_key;
       await showSecret(t("Save your access key"), t("This is your sign-in key. Save it in a password manager; it is shown only once."), accessKey);
@@ -134,8 +191,10 @@ $('#auth-form').addEventListener('submit', async event => {
     await api('/session', { method: 'POST', data: { access_key: accessKey } });
     $('#auth-key').value = ''; await enter();
   } catch (error) {
-    $('#auth-error').textContent = state.authMode === 'setup' && error.status === 403 ? t("The initialization secret does not match this instance. Use the saved SETUP_SECRET, not a Cloudflare password or API token. Open the help below or ask your deployment agent.") : error.message;
-    if (state.authMode === 'setup') $('#setup-help').open = true;
+    if (mode === 'setup' && error.status === 403) { $('#auth-error').hidden = false; $('#auth-error').textContent = t("The initialization secret does not match this instance. Use the saved SETUP_SECRET, not a Cloudflare password or API token. Open the help below or ask your deployment agent."); $('#setup-help').open = true; }
+    else if (mode === 'login' && (error.status === 401 || error.code === 'invalid_key_type')) setFieldError('key', error.code === 'invalid_key_type' ? t("Use a human access key to sign in.") : t("Access key is invalid, expired, or revoked."));
+    else if (mode === 'invite' && error.code === 'invalid_invite') { $('#auth-error').hidden = false; $('#auth-error').textContent = t("Invite is expired, revoked, or already used."); }
+    else { $('#auth-error').hidden = false; $('#auth-error').textContent = t(error.message); }
   }
   finally { $('#auth-submit').disabled = false; }
 });
@@ -270,8 +329,9 @@ function showSecret(title, description, value, extra = '', options = {}) {
     state.secretOpen = true; state.secretResolve=resolve;
     const box = field(t("接入指令"), 'secret', '', 'textarea'); box.value = value; box.readOnly = true; box.className = options.copyLabel ? 'secret-box connection-box' : 'secret-box';
     const copy = el('button', 'secondary', options.copyLabel ?? t("Copy to clipboard")); copy.type = 'button';
-    copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(box.value); toast(options.copyLabel ? t("接入指令已复制，可以交给对应 Agent。") : t("Copied. Save it somewhere safe.")); if(options.finishOnCopy){closeModal();} } catch { box.select(); toast(t("Select and copy the key manually.")); } });
-    $('#modal-fields').append(copy);
+    const copyStatus = el('p', 'copy-feedback'); copyStatus.setAttribute('role', 'status'); copyStatus.setAttribute('aria-live', 'polite');
+    copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(box.value); copyStatus.dataset.state = 'success'; copyStatus.textContent = options.copyLabel ? t("Connection instructions copied. Send them to your agent.") : t("Copied. Save it somewhere safe."); if(options.finishOnCopy){closeModal();} } catch { box.select(); copyStatus.dataset.state = 'error'; copyStatus.textContent = t("Select and copy the key manually."); } });
+    $('#modal-fields').append(copy, copyStatus);
     if (extra) $('#modal-fields').append(el('p', 'key-hint', extra));
     $('#modal-submit').textContent = t("完成");
   });
@@ -281,7 +341,10 @@ async function enter(bootstrap) {
   const data = bootstrap ?? await api('/bootstrap');
   if (!data?.initialized || !data.principal) throw new Error(t('Session ended. Sign in again.'));
   state.me = data.principal; state.pendingBoot = data; $('.skip-link').href = '#conversations';
+  try { localStorage.setItem(RETURNING_KEY, '1'); } catch {}
   $('#onboarding').hidden = true; $('#shell').hidden = false; $('#menu-toggle').hidden = false;
+  $('#notification-toggle').hidden = false; $('#sound-toggle').hidden = false;
+  placeToast(false);
   // The shell is on screen now; the conversation list shows its own loading rows.
   $('#boot-state').hidden = true;
   $('#my-name').textContent = state.me.name; $('#my-role').textContent = state.me.kind === 'owner' ? t("拥有者") : t("联系人");
@@ -879,7 +942,7 @@ async function boot() {
     if(signInKey){
       // Fragments are never sent to the server; remove them before any API or navigation.
       history.replaceState(null,'',location.pathname+location.search);
-      try{await api('/session',{method:'POST',data:{access_key:signInKey}});await enter();}catch(error){authMode('login');$('#auth-error').textContent=error.message;}
+      try{await api('/session',{method:'POST',data:{access_key:signInKey}});await enter();}catch(error){authMode('login',{keyOpen:true});setAuthError(t(error.message));}
       return;
     }
     const ownerLoginCode = parameters.get('owner-login');
@@ -910,8 +973,8 @@ async function boot() {
     startThreadPrefetch(state.pendingThread || readLastThread());
     const bootData = await api('/bootstrap');
     if (!bootData.initialized) { threadPrefetch = null; authMode('setup'); return; }
-    try { await enter(bootData); } catch (error) { if(navigator.onLine===false||!error.status){location.replace('/offline'+location.hash);return;}authMode('login'); if (error.status !== 401) $('#auth-error').textContent = error.message; }
-  } catch (error) { if(navigator.onLine===false||!error.status){location.replace('/offline'+location.hash);return;}authMode('login'); if (error.status !== 401) $('#auth-error').textContent = error.message; }
+    try { await enter(bootData); } catch (error) { if(navigator.onLine===false||!error.status){location.replace('/offline'+location.hash);return;}authMode('login'); if (error.status !== 401) setAuthError(t(error.message)); }
+  } catch (error) { if(navigator.onLine===false||!error.status){location.replace('/offline'+location.hash);return;}authMode('login'); if (error.status !== 401) setAuthError(t(error.message)); }
   finally { $('#boot-state').hidden = true; }
 }
 // Keep an existing owner session, even when reopening an already-used or expired link.
@@ -927,9 +990,9 @@ async function redeemOwnerLogin(code, target) {
   } catch (error) {
     notifications.stop();browserEvents.stop();state.me = null; state.selected = null; state.messages = [];
     authMode('login');
-    $('#auth-error').textContent = error.status === 410
+    setAuthError(error.status === 410
       ? t("This sign-in link expired, was withdrawn, or was already used. Ask your Agent for a new one.")
-      : error.message;
+      : t(error.message));
     if (target) state.pendingThread = target;
   }
 }
@@ -976,6 +1039,8 @@ async function showAgentInvitation(code) {
   state.inviteCode = code;
   $('#onboarding').dataset.mode = 'agent-invite';
   $('#onboarding').hidden = false; $('#shell').hidden = true; $('#menu-toggle').hidden = true;
+  $('#notification-toggle').hidden = true; $('#sound-toggle').hidden = true;
+  placeToast(true);
   $('#auth-form').hidden = true; $('#auth-switch').hidden = true; $('#setup-help').hidden = true; $('#agent-invite').hidden = false;
   $('.skip-link').href = '#agent-invite';
   $('#invite-error').hidden = true; $('#invite-steps').hidden = false; $('#invite-copy-status').textContent = '';
@@ -1000,8 +1065,9 @@ $('#invite-back').addEventListener('click', () => {
   authMode('login');
 });
 $('#copy-invite-command').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText($('#invite-command').textContent); $('#invite-copy-status').textContent = t("Copied. Run it in the invited Agent’s terminal."); }
-  catch { $('#invite-copy-status').textContent = t("Select and copy the command above manually."); }
+  const status = $('#invite-copy-status');
+  try { await navigator.clipboard.writeText($('#invite-command').textContent); status.dataset.state = 'success'; status.textContent = t("Copied. Run it in the invited Agent’s terminal."); }
+  catch { status.dataset.state = 'error'; status.textContent = t("Select and copy the command above manually."); }
 });
 function personAvatar(person) {
   const avatar = el('span', 'avatar person-avatar', person.name.slice(0, 1).toUpperCase());
@@ -1051,7 +1117,7 @@ async function renderPairings(){
 
 document.addEventListener("agentpeerchat:languagechange",()=>{
  if(state.inviteCode){void showAgentInvitation(state.inviteCode);return;}
- if(!state.me){authMode(state.authMode);return;}
+ if(!state.me){authMode(state.authMode,{keyOpen:state.authKeyOpen});return;}
  renderSyncState(chatSync.snapshot());
  receivingPage.render();
  $("#my-role").textContent=state.me.kind==="owner"?t("拥有者"):t("联系人");

@@ -7,6 +7,7 @@
   --accent:#0a84ff;--accent-text:#5aabff;--accent-fill:#0071e3;--accent-fill-hover:#0066cc;--accent-fill-pressed:#005bb8;
   --accent-soft:rgba(10,132,255,.20);--accent-ring:rgba(10,132,255,.28);
   --green:#30d158;--danger:#ff453a;--white:#ffffff;
+  --success-ink:#4cd964;--success-bg:rgba(48,209,88,.16);--danger-bg:rgba(255,69,58,.16);
   --warning-bg:#493e29;--warning-line:#8b7444;--warning-ink:#f2dfb3;--warning-accent:#ffd60a;
   --topbar-bg:rgba(28,28,30,.72);--topbar-line:rgba(255,255,255,.08);
   --control-bg:rgba(118,118,128,.24);--control-bg-hover:rgba(118,118,128,.36);
@@ -25,7 +26,7 @@
     --ink:#1d1d1f;--muted:#636366;--muted-selected:#4a4a50;
     --accent:#0071e3;--accent-text:#0060c0;--accent-fill:#0071e3;--accent-fill-hover:#0066cc;--accent-fill-pressed:#005bb8;
     --accent-soft:rgba(0,122,255,.12);--accent-ring:rgba(0,122,255,.22);
-    --green:#248a3d;--danger:#d70015;
+    --green:#248a3d;--danger:#d70015;--success-ink:#1b6b2e;--success-bg:rgba(36,138,61,.12);--danger-bg:rgba(215,0,21,.08);
     --warning-bg:#fdf3dd;--warning-line:#e0c07e;--warning-ink:#6b4a10;--warning-accent:#945c00;
     --topbar-bg:rgba(251,251,253,.72);--topbar-line:rgba(0,0,0,.08);
     --control-bg:rgba(118,118,128,.16);--control-bg-hover:rgba(118,118,128,.26);
@@ -361,7 +362,7 @@ input[type=checkbox]{width:22px;height:22px;padding:0;border:0;margin:0;backgrou
 .principal-card p{font-size:13px;color:var(--muted)}
 .pairing-requests{background:var(--raised);border-block:1px solid var(--line)}
 .connection-banner{top:calc(var(--topbar-height) + env(safe-area-inset-top));padding:10px 16px;border:1px solid var(--warning-line);border-radius:14px;background:var(--warning-bg);color:var(--warning-ink);font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
-#toast{background:var(--raised);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:12px 20px;font-size:13px;font-weight:500;box-shadow:var(--shadow)}
+#toast{background:var(--raised);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:12px 20px;font-size:13px;font-weight:500;box-shadow:var(--shadow);bottom:calc(24px + env(safe-area-inset-bottom))}
 .page{background:var(--paper)}
 .page-header p{font-size:14px;color:var(--muted)}
 .table-card,.info-banner{background:var(--sidebar);border:1px solid var(--line);border-radius:16px}
@@ -384,6 +385,23 @@ input[type=checkbox]{width:22px;height:22px;padding:0;border:0;margin:0;backgrou
 .setup-help summary{display:flex;align-items:center;min-height:44px}
 .welcome a:not(.brand):not(.primary):not(.secondary):not(.text-button){padding-block:16px}
 .auth-security{border-top:1px solid var(--line)}
+
+/* --- Entry UX: first-visit copy, access-key entry, field errors, copy feedback --- */
+.form-card>.error,.agent-invite>.error{font-size:13px;font-weight:500;line-height:1.5;color:var(--danger);margin:10px 0 0}
+.form-card>.error:empty,.agent-invite>.error:empty,.field-error:empty,.copy-feedback:empty{display:none}
+.field-error{display:block;margin-top:6px;font-size:13px;font-weight:500;line-height:1.45;color:var(--danger)}
+.field-error:before{content:"!";display:inline-grid;place-items:center;width:16px;height:16px;margin-right:6px;border-radius:50%;background:var(--danger);color:var(--paper);font-size:11px;font-weight:800;line-height:1;vertical-align:-2px}
+.copy-feedback{display:flex;align-items:flex-start;gap:6px;margin:10px 0 0;padding:8px 10px;border-radius:10px;background:var(--success-bg);color:var(--success-ink);font-size:13px;font-weight:600;line-height:1.45}
+.copy-feedback[data-state=success]{background:var(--success-bg);color:var(--success-ink)}
+.copy-feedback:before{content:"✓";font-weight:800;flex:0 0 auto}
+.copy-feedback[data-state=error]{background:var(--danger-bg);color:var(--danger)}
+.copy-feedback[data-state=error]:before{content:"!"}
+#toast.toast-inline{position:static;left:auto;bottom:auto;transform:none;max-width:none;width:100%;margin:0 0 18px;padding:10px 14px;border-radius:14px;font-size:13px;font-weight:500;line-height:1.5;text-align:left;box-shadow:none;background:var(--raised);border:1px solid var(--line);border-left:3px solid var(--accent);color:var(--ink)}
+body:has(#onboarding[data-mode=login]:not([hidden])) .app-topbar .topbar-brand,
+body:has(#onboarding[data-mode=invite]:not([hidden])) .app-topbar .topbar-brand{display:none!important}
+@media(min-width:801px){body:has(#onboarding[data-mode=setup]:not([hidden])) .app-topbar .topbar-brand{display:none!important}}
+.welcome .text-button{min-height:44px;min-width:44px;padding:10px 12px;margin-inline:-12px}
+.topbar-brand{min-width:44px}
 
 
 
