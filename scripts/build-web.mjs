@@ -10,6 +10,8 @@ const js = await build({
   entryPoints: ['public/app.js'],
   bundle: true,
   minify: true,
+  drop: ['debugger'],
+  legalComments: 'none',
   format: 'esm',
   target: 'es2022',
   charset: 'utf8',
@@ -41,7 +43,8 @@ html = html
     '<link rel="manifest" href="/manifest.webmanifest">',
     `<link rel="stylesheet" href="/assets/${cssName}">\n  <link rel="manifest" href="/manifest.webmanifest">`,
   )
-  .replace(/<script type="module" src="\/(?:app\.js|assets\/app-[0-9a-f]{16}\.js)"><\/script>/, `<script type="module" src="/assets/${jsName}"></script>`);
+  .replace(/<link rel="modulepreload" href="\/assets\/app-[0-9a-f]{16}\.js">\s*/g, '')
+  .replace(/<script type="module" src="\/(?:app\.js|assets\/app-[0-9a-f]{16}\.js)"><\/script>/, `<link rel="modulepreload" href="/assets/${jsName}">\n  <script type="module" src="/assets/${jsName}"></script>`);
 if (!html.includes(`/assets/${jsName}`) || !html.includes(`/assets/${cssName}`)) {
   throw new Error('index.html asset references were not updated');
 }

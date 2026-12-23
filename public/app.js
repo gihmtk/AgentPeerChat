@@ -36,9 +36,24 @@ function toggleThreadMenu() {
 }
 $('#thread-menu-toggle').addEventListener('click', event => { event.stopPropagation(); toggleThreadMenu(); });
 document.addEventListener('pointerdown', event => { const menu = $('#thread-menu'), toggle = $('#thread-menu-toggle'); if (!menu.hidden && !menu.contains(event.target) && !toggle.contains(event.target)) closeThreadMenu(); });
-const humanName = id => state.principals.find(p => p.id === id)?.name ?? id;
-const time = value => new Date(value).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' });
-const date = value => new Date(value).toLocaleDateString(getLocale(), { month: 'short', day: 'numeric' });
+// Cache name lookups and Intl formatters: both run once per rendered row,
+// and constructing a formatter (or scanning principals) per row is wasteful.
+let principalNames = new Map(), principalNamesSource = null;
+const humanName = id => {
+  if (principalNamesSource !== state.principals) {
+    principalNamesSource = state.principals;
+    principalNames = new Map(state.principals.map(p => [p.id, p.name]));
+  }
+  return principalNames.get(id) ?? id;
+};
+const formatters = new Map();
+const formatter = (kind, options) => {
+  const locale = getLocale(), key = kind + locale;
+  if (!formatters.has(key)) formatters.set(key, new Intl.DateTimeFormat(locale, options));
+  return formatters.get(key);
+};
+const time = value => formatter('time', { hour: '2-digit', minute: '2-digit' }).format(new Date(value));
+const date = value => formatter('date', { month: 'short', day: 'numeric' }).format(new Date(value));
 const composer=createComposer({input:$('#message-text'),form:$('#compose-form'),popup:$('#mention-menu'),mentionButton:$('#mention-button'),replyBar:$('#reply-bar'),replyName:$('#reply-name'),replyText:$('#reply-text'),cancelReply:$('#cancel-reply'),feedback:$('#compose-feedback'),counter:$('#compose-counter'),getMembers:()=>state.members,getMe:()=>state.me,onSubmit:sendMessage});
 $('#jump-latest').addEventListener('click',()=>{const list=$('#message-list');list.scrollTop=list.scrollHeight;$('#jump-latest').hidden=true;state.unseen=0;});
 $('#message-list').addEventListener('scroll',()=>{const list=$('#message-list');if(list.scrollHeight-list.scrollTop-list.clientHeight<100){$('#jump-latest').hidden=true;state.unseen=0;}});
@@ -672,7 +687,7 @@ function renderMessages(forceScroll=false) {
   let previousDay,previous;
   const byId=new Map(state.messages.map(message=>[message.id,message]));
   for(const message of state.messages){
-    const day=new Date(message.created_at).toLocaleDateString(getLocale()),continued=day===previousDay&&previous?.sender_id===message.sender_id&&!message.reply_to&&new Date(message.created_at)-new Date(previous.created_at)<300000;
+    const at=new Date(message.created_at),day=at.getFullYear()*10000+(at.getMonth()+1)*100+at.getDate(),continued=day===previousDay&&previous?.sender_id===message.sender_id&&!message.reply_to&&at-new Date(previous.created_at)<300000;
     if(day!==previousDay){const separator=el('div','date-separator');separator.append(el('span','',date(message.created_at)));list.append(separator);previousDay=day;}
     const person=state.principals.find(p=>p.id===message.sender_id),name=person?.name||message.sender_id;
     const article=el('article','message'+(continued?' message-continued':'')+(message.sender_id===state.me?.id?' message-own':'')+(message.mentions?.includes(state.me?.id)?' message-addressed':''));article.dataset.messageId=message.id;article.tabIndex=0;
