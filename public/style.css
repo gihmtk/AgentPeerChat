@@ -445,4 +445,4 @@ td button{font-size:11px;padding:7px 10px}
 @media(max-width:1279px) and (prefers-color-scheme:light){.thread-inspector{box-shadow:var(--shadow)}}
 
 /* Sender bubble tint tokens (applied in chat-workspace.css) */
-:root{--bubble-lily:#EFE9FB;--bubble-shushu:#E3F4EC}
+:root{--bubble-lily:#EFE9FB;--bubble-shushu:#FDEEE8}

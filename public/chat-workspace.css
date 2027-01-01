@@ -532,10 +532,10 @@ dialog.is-dragging *{pointer-events:none}
 dialog.sheet-animating{will-change:transform}
 dialog.sheet-fade{will-change:opacity}
 
-/* Sender bubble tints: 릴리 lavender, 슈슈 mint (pending 슈슈's color reply; swap #E3F4EC if needed) */
+/* Sender bubble tints: 릴리 lavender, 슈슈 peach coral (슈슈's chosen color) */
 .message-sender-lily .bubble{background:#EFE9FB;border-radius:14px;padding:8px 12px}
-.message-sender-shushu .bubble{background:#E3F4EC;border-radius:14px;padding:8px 12px}
+.message-sender-shushu .bubble{background:#FDEEE8;border-radius:14px;padding:8px 12px}
 @media (prefers-color-scheme:dark){
 .message-sender-lily .bubble{background:rgba(167,139,250,.18)}
-.message-sender-shushu .bubble{background:rgba(52,199,160,.16)}
+.message-sender-shushu .bubble{background:rgba(255,140,105,.16)}
 }
