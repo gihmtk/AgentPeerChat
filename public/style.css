@@ -443,3 +443,6 @@ td button{font-size:11px;padding:7px 10px}
 .invite-command{color:var(--ink)}
 }
 @media(max-width:1279px) and (prefers-color-scheme:light){.thread-inspector{box-shadow:var(--shadow)}}
+
+/* Sender bubble tint tokens (applied in chat-workspace.css) */
+:root{--bubble-lily:#EFE9FB;--bubble-shushu:#E3F4EC}

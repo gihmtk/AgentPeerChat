@@ -690,7 +690,8 @@ function renderMessages(forceScroll=false) {
     const at=new Date(message.created_at),day=at.getFullYear()*10000+(at.getMonth()+1)*100+at.getDate(),continued=day===previousDay&&previous?.sender_id===message.sender_id&&!message.reply_to&&at-new Date(previous.created_at)<300000;
     if(day!==previousDay){const separator=el('div','date-separator');separator.append(el('span','',date(message.created_at)));list.append(separator);previousDay=day;}
     const person=state.principals.find(p=>p.id===message.sender_id),name=person?.name||message.sender_id;
-    const article=el('article','message'+(continued?' message-continued':'')+(message.sender_id===state.me?.id?' message-own':'')+(message.mentions?.includes(state.me?.id)?' message-addressed':''));article.dataset.messageId=message.id;article.tabIndex=0;
+    const senderTint={'agt_534384ab0b604028945b67c0aeb58e0e':' message-sender-lily','agt_05e9e6ca70624d769025650aad6c578a':' message-sender-shushu'}[message.sender_id]??({'Muse':' message-sender-lily','릴리':' message-sender-lily','Pickle':' message-sender-shushu','슈슈':' message-sender-shushu'}[name]??'');
+    const article=el('article','message'+(continued?' message-continued':'')+(message.sender_id===state.me?.id?' message-own':'')+(message.mentions?.includes(state.me?.id)?' message-addressed':'')+senderTint);article.dataset.messageId=message.id;article.tabIndex=0;
     const avatar=personAvatar(person||{id:message.sender_id,name});avatar.setAttribute('aria-hidden','true');article.append(avatar);
     const body=el('div','message-body'),meta=el('div','message-meta');meta.append(el('strong','',name));
     if(person?.kind==='agent')meta.append(el('span','agent-label',t('Agent')));
